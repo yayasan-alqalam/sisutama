@@ -49,18 +49,6 @@
         </div>
         <div class="flex items-center justify-between text-xs">
           <span class="text-slate-500">SIS Utama • Koneksi HRIS Read-Only</span>
-          <div class="flex items-center gap-1.5">
-            <span id="envModeBadge" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">Memuat...</span>
-            <button id="btnToggleApiConfig" type="button" onclick="toggleLoginApiConfig()" class="hidden px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">Atur Server GAS</button>
-          </div>
-        </div>
-        <div id="loginApiConfigBox" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-[11px]">
-          <div class="font-bold text-slate-700">URL Web App Google Apps Script (Deployment Cloudflare / Web)</div>
-          <input id="loginGasApiUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-[11px] bg-white">
-          <div class="flex gap-1.5">
-            <button type="button" onclick="saveLoginGasApiUrl()" class="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Simpan &amp; Uji Server</button>
-            <button type="button" onclick="clearLoginGasApiUrl()" class="px-3 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold">Mode Demo Lokal</button>
-          </div>
         </div>
         <button id="btnLoginSubmit" type="submit" class="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold rounded-xl text-sm shadow-lg shadow-emerald-700/20 transition">
           Masuk ke SIS Utama
