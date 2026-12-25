@@ -237,6 +237,7 @@
                 <div class="flex items-center gap-1">
                   <span class="text-slate-400">| Tampil:</span>
                   <select id="studentsPageSizeSelect" onchange="changeStudentsPageSize(this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+                    <option value="15">15</option>
                     <option value="20">20</option>
                     <option value="25" selected>25</option>
                     <option value="50">50</option>
@@ -2885,6 +2886,84 @@
       if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
+    /* ================= SHARED PAGINATION HELPER (15/20/25/50/100/Semua) ================= */
+    const __siswaPgState = {};
+    const __siswaPgHandlers = {};
+    function applySiswaTablePagination(key, rows, opts) {
+      const stKey = 'ALQALAM_PG_SIS_' + key;
+      if (!__siswaPgState[key]) {
+        let defSize = 25;
+        try { const sv = localStorage.getItem(stKey); if (sv) defSize = sv === 'ALL' ? 999999 : (Number(sv) || 25); } catch (e) {}
+        __siswaPgState[key] = { page: 1, size: defSize, lastFilterKey: null };
+      }
+      const st = __siswaPgState[key];
+      const fKey = opts && opts.filterKey !== undefined ? String(opts.filterKey) : '';
+      if (st.lastFilterKey !== null && st.lastFilterKey !== fKey) st.page = 1;
+      st.lastFilterKey = fKey;
+      __siswaPgHandlers[key] = opts.rerender;
+      const total = rows.length;
+      const effSize = st.size >= 999999 ? Math.max(1, total) : Math.max(1, st.size);
+      const totalPages = Math.max(1, Math.ceil(total / effSize));
+      if (st.page > totalPages) st.page = totalPages;
+      if (st.page < 1) st.page = 1;
+      const start = (st.page - 1) * effSize;
+      const end = Math.min(total, start + effSize);
+      const items = rows.slice(start, end);
+
+      let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
+      if (!bar && opts.tbodyId) {
+        const tb = document.getElementById(opts.tbodyId);
+        const wrap = tb ? (tb.closest('.overflow-x-auto, .overflow-auto') || tb.closest('table')) : null;
+        if (wrap) {
+          bar = document.createElement('div');
+          bar.id = 'pgBar_' + key;
+          bar.className = 'pt-2.5 mt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]';
+          if (wrap.classList.contains('bg-white')) tb.closest('table').insertAdjacentElement('afterend', bar);
+          else wrap.insertAdjacentElement('afterend', bar);
+        }
+      }
+      if (bar) {
+        const curOpt = st.size >= 999999 ? 'ALL' : String(st.size);
+        const winStart = Math.max(1, st.page - 2);
+        const winEnd = Math.min(totalPages, winStart + 4);
+        let pBtns = '';
+        for (let p = winStart; p <= winEnd; p++) {
+          pBtns += `<button type="button" onclick="__pgGoSis('${key}',${p})" class="px-2 py-1 rounded border text-[11px] ${p === st.page ? 'bg-emerald-700 text-white border-emerald-700 font-bold' : 'bg-white border-slate-200 hover:bg-slate-100'}">${p}</button>`;
+        }
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>Halaman <strong class="text-slate-800">${st.page}</strong>/${totalPages} &bull; Baris <strong>${total ? start + 1 : 0}&ndash;${end}</strong> dari <strong>${total}</strong> data</span>
+            <label class="inline-flex items-center gap-1">
+              <span>| Tampil:</span>
+              <select onchange="__pgSizeSis('${key}',this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+                ${['15','20','25','50','100','ALL'].map(v => `<option value="${v}" ${curOpt === v ? 'selected' : ''}>${v === 'ALL' ? 'Semua' : v}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="__pgGoSis('${key}',1)" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&laquo;</button>
+            <button type="button" onclick="__pgGoSis('${key}',${st.page - 1})" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&lsaquo;</button>
+            ${pBtns}
+            <button type="button" onclick="__pgGoSis('${key}',${st.page + 1})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&rsaquo;</button>
+            <button type="button" onclick="__pgGoSis('${key}',${totalPages})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&raquo;</button>
+          </div>
+        `;
+      }
+      return items;
+    }
+    window.__pgSizeSis = function (key, val) {
+      if (!__siswaPgState[key]) __siswaPgState[key] = { page: 1, size: 25, lastFilterKey: null };
+      __siswaPgState[key].size = val === 'ALL' ? 999999 : (Number(val) || 25);
+      __siswaPgState[key].page = 1;
+      try { localStorage.setItem('ALQALAM_PG_SIS_' + key, val); } catch (e) {}
+      if (typeof __siswaPgHandlers[key] === 'function') __siswaPgHandlers[key]();
+    };
+    window.__pgGoSis = function (key, page) {
+      if (!__siswaPgState[key]) return;
+      __siswaPgState[key].page = Math.max(1, Number(page) || 1);
+      if (typeof __siswaPgHandlers[key] === 'function') __siswaPgHandlers[key]();
+    };
+
     function renderPromotionTable() {
       const tbody = document.getElementById('promoTableBody');
       if (!tbody) return;
@@ -2893,6 +2972,8 @@
 
       if (!kelasVal) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-xs">Silakan pilih <strong>Kelas</strong> pada filter di atas. Nama siswa akan tampil dan otomatis tercentang.</td></tr>`;
+        const pBar = document.getElementById('pgBar_promo');
+        if (pBar) pBar.innerHTML = '';
         updatePromoSummaryAndButton([]);
         return;
       }
@@ -2902,8 +2983,9 @@
       const rombelMode = document.getElementById('promoRombelMode')?.value || 'KEEP';
       const targetRombel = document.getElementById('promoTargetRombel')?.value.trim() || '';
       const targetTA = document.getElementById('promoTargetTA')?.value.trim() || '';
+      const pageRows = applySiswaTablePagination('promo', rows, { tbodyId: 'promoTableBody', filterKey: kelasVal + '|' + rows.length, rerender: renderPromotionTable });
 
-      tbody.innerHTML = rows.length ? rows.map(s => {
+      tbody.innerHTML = pageRows.length ? pageRows.map(s => {
         const checked = promoSelectedIds.has(s.ID_Siswa);
         let previewHtml = '';
         if (!checked) {
@@ -3108,7 +3190,8 @@
         `;
       }
       if (!tbody) return;
-      tbody.innerHTML = list.length ? list.map(s => {
+      const pageList = applySiswaTablePagination('empChildren', list, { tbodyId: 'empChildrenTableBody', filterKey: String(list.length), rerender: renderEmpChildrenView });
+      tbody.innerHTML = pageList.length ? pageList.map(s => {
         const livePeg = (appState.hrisEmployees || []).find(p => p.ID_Pegawai === s.Pegawai_ID_Ortu || (p.NIP && p.NIP === s.Pegawai_NIP_Ortu));
         const mkText = livePeg ? livePeg.Masa_Kerja_Text : (s.Masa_Kerja_Ortu_Text || calcMasaKerjaClient(s.Pegawai_TMT_Ortu).text);
         const tmt = livePeg ? livePeg.TMT : (s.Pegawai_TMT_Ortu || '-');
@@ -3170,8 +3253,9 @@
         if (fCat === 'KERINGANAN') return hasKeringananStatus(s);
         return s.Status_Yatim === fCat;
       });
+      const pageRows = applySiswaTablePagination('social', rows, { tbodyId: 'socialTableBody', filterKey: fCat + '|' + rows.length, rerender: renderSocialTable });
 
-      document.getElementById('socialTableBody').innerHTML = rows.length ? rows.map(s => `
+      document.getElementById('socialTableBody').innerHTML = pageRows.length ? pageRows.map(s => `
         <tr class="hover:bg-slate-50">
           <td class="py-2.5 px-3"><div class="font-bold text-slate-800">${escHtml(s.Nama_Lengkap)}</div><div class="text-[10px] font-mono text-slate-400">${escHtml(s.NIS || s.ID_Siswa)}</div></td>
           <td class="py-2.5 px-3">${escHtml(s.Unit_Sekolah)} • ${escHtml(s.Tingkat_Kelas || '-')}</td>
@@ -3200,7 +3284,8 @@
       }
       const tbody = document.getElementById('unitsTableBody');
       if (!tbody) return;
-      tbody.innerHTML = units.length ? units.map(u => {
+      const pageUnits = applySiswaTablePagination('units', units, { tbodyId: 'unitsTableBody', filterKey: String(units.length), rerender: renderUnitsView });
+      tbody.innerHTML = pageUnits.length ? pageUnits.map(u => {
         const cnt = students.filter(s => String(s.Unit_Sekolah || '').trim() === u.Nama_Unit).length;
         const isAct = String(u.Status_Aktif || 'Aktif').toLowerCase() === 'aktif';
         return `
@@ -3352,7 +3437,8 @@
       }
       const uTbody = document.getElementById('siswaUsersTableBody');
       if (!uTbody) return;
-      uTbody.innerHTML = users.length ? users.map(u => {
+      const pageSisUsers = applySiswaTablePagination('sisUsers', users, { tbodyId: 'siswaUsersTableBody', filterKey: String(users.length), rerender: renderUsersView });
+      uTbody.innerHTML = pageSisUsers.length ? pageSisUsers.map(u => {
         const enabledPerms = PERMISSION_DEFS.filter(d => u.permissions[d.key]);
         const isAct = String(u.Status_Aktif || 'Aktif').toLowerCase() === 'aktif';
         return `
