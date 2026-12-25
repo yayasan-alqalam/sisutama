@@ -198,13 +198,16 @@
         <section id="view-students" class="hidden space-y-3">
           <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm space-y-2">
             <!-- BARIS 1: FILTER RINGKAS -->
-            <div class="grid grid-cols-2 sm:grid-cols-7 gap-1.5">
+            <div class="grid grid-cols-2 sm:grid-cols-8 gap-1.5">
               <input id="filterSearch" type="text" oninput="onFilterStudentsChange()" placeholder="Cari Nama / NIS / NISN / Ortu..." class="col-span-2 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600">
-              <select id="filterTahunAjaran" onchange="onFilterStudentsChange()" class="border border-emerald-200 rounded-lg px-2 py-1.5 text-[11px] bg-emerald-50/60 font-bold text-emerald-900">
+              <select id="filterTahunAjaran" onchange="onFilterStudentsUnitOrTaChange()" class="border border-emerald-200 rounded-lg px-2 py-1.5 text-[11px] bg-emerald-50/60 font-bold text-emerald-900">
                 <option value="">Semua Tahun Ajaran</option>
               </select>
-              <select id="filterUnit" onchange="onFilterStudentsChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white">
+              <select id="filterUnit" onchange="onFilterStudentsUnitOrTaChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white">
                 <option value="">Semua Unit</option>
+              </select>
+              <select id="filterKelas" onchange="onFilterStudentsChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white font-semibold">
+                <option value="">Semua Kelas</option>
               </select>
               <select id="filterStatus" onchange="onFilterStudentsChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white">
                 <option value="">Semua Status</option>
@@ -2383,10 +2386,43 @@
       renderStudentsTable();
     }
 
+    function populateStudentClassFilter() {
+      const sel = document.getElementById('filterKelas');
+      if (!sel) return;
+      const prevK = sel.value;
+      const fUnit = document.getElementById('filterUnit')?.value || '';
+      const fTA = document.getElementById('filterTahunAjaran')?.value || '';
+      const histByStu = {};
+      if (fTA) {
+        (appState.classHistory || []).forEach(h => {
+          if (String(h.Tahun_Ajaran || '').trim() === fTA) histByStu[String(h.ID_Siswa || '')] = h;
+        });
+      }
+      const kelasSet = new Set();
+      getScopedStudents().forEach(s => {
+        const h = fTA ? histByStu[s.ID_Siswa] : null;
+        if (fTA && !h && String(s.Tahun_Ajaran || '').trim() !== fTA) return;
+        const unitVal = h ? (h.Unit_Sekolah || s.Unit_Sekolah) : s.Unit_Sekolah;
+        const kelasVal = h ? (h.Tingkat_Kelas || s.Tingkat_Kelas) : s.Tingkat_Kelas;
+        if (fUnit && unitVal !== fUnit) return;
+        if (kelasVal) kelasSet.add(String(kelasVal).trim());
+      });
+      const sorted = Array.from(kelasSet).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+      sel.innerHTML = `<option value="">Semua Kelas</option>` + sorted.map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join('');
+      if (prevK && kelasSet.has(prevK)) sel.value = prevK;
+    }
+
+    function onFilterStudentsUnitOrTaChange() {
+      populateStudentClassFilter();
+      onFilterStudentsChange();
+    }
+
     function resetStudentFilters() {
       if (document.getElementById('filterSearch')) document.getElementById('filterSearch').value = '';
       if (document.getElementById('filterTahunAjaran')) document.getElementById('filterTahunAjaran').value = '';
       if (document.getElementById('filterUnit')) document.getElementById('filterUnit').value = '';
+      if (document.getElementById('filterKelas')) document.getElementById('filterKelas').value = '';
+      populateStudentClassFilter();
       if (document.getElementById('filterStatus')) document.getElementById('filterStatus').value = '';
       if (document.getElementById('filterSpecial')) document.getElementById('filterSpecial').value = '';
       if (document.getElementById('filterGelombang')) document.getElementById('filterGelombang').value = '';
@@ -2434,9 +2470,11 @@
       const q = String(document.getElementById('filterSearch')?.value || '').trim().toLowerCase();
       const fTA = document.getElementById('filterTahunAjaran')?.value || '';
       const fUnit = document.getElementById('filterUnit')?.value || '';
+      const fKelas = document.getElementById('filterKelas')?.value || '';
       const fStat = document.getElementById('filterStatus')?.value || '';
       const fSpec = document.getElementById('filterSpecial')?.value || '';
       const fGel = document.getElementById('filterGelombang')?.value || '';
+      populateStudentClassFilter();
       const canManage = hasPerm('students_manage');
       const scopedAll = getScopedStudents();
 
@@ -2476,6 +2514,7 @@
           if (!matchDirect && !matchHist) return false;
         }
         if (fUnit && s.Unit_Sekolah !== fUnit) return false;
+        if (fKelas && String(s.Tingkat_Kelas || '').trim() !== fKelas) return false;
         if (fStat && s.Status_Siswa !== fStat) return false;
         if (fGel && String(s.Gelombang_Pendaftaran || '') !== fGel) return false;
         if (fSpec === 'ANAK_KARYAWAN' && s.Is_Anak_Karyawan !== 'Ya') return false;
