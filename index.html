@@ -2563,6 +2563,7 @@
     function renderAllViews() {
       populateAllUnitDropdowns();
       populateAcademicYearFilter();
+      populateStudentsKelasDropdown();
       const ta = appState.settings?.appConfig?.tahunAjaran || '2026/2027';
       const sem = appState.settings?.appConfig?.semesterAktif || 'Ganjil';
       document.getElementById('pageSub').innerText = `TA Aktif: ${ta} (Sem. ${sem}) • Total Pegawai HRIS Terbaca: ${(appState.hrisEmployees || []).length}`;
@@ -2585,6 +2586,10 @@
       renderSiswaTab(curTab);
       delete _sisDirtyTabs[curTab];
       if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function isYatimStatus(v) {
+      return /^(Yatim|Piatu|Yatim Piatu)$/i.test(String(v || '').trim());
     }
 
     function renderDashboard() {
@@ -2649,6 +2654,266 @@
           </table>
         ` : `<div class="py-6 text-center text-slate-400">Belum ada data siswa.</div>`;
       }
+    }
+
+    let studentsCurrentPage = 1;
+    let studentsPageSize = 25;
+
+    function populateStudentsKelasDropdown() {
+      const kEl = document.getElementById('filterKelas');
+      if (!kEl) return;
+      const prev = kEl.value || '';
+      const fTA = document.getElementById('filterTahunAjaran')?.value || '';
+      const fUnit = document.getElementById('filterUnit')?.value || '';
+      const scopedAll = getScopedStudents();
+      const histByStudent = {};
+      if (fTA) {
+        (appState.classHistory || []).forEach(h => {
+          if (String(h.Tahun_Ajaran || '').trim() === fTA) {
+            histByStudent[String(h.ID_Siswa || '')] = h;
+          }
+        });
+      }
+      const kelasSet = new Set();
+      scopedAll.forEach(s => {
+        const h = fTA ? histByStudent[s.ID_Siswa] : null;
+        if (fTA && !h && String(s.Tahun_Ajaran || '').trim() !== fTA) return;
+        const unitEff = (h && h.Unit_Sekolah) ? h.Unit_Sekolah : s.Unit_Sekolah;
+        if (fUnit && unitEff !== fUnit) return;
+        const kl = String((h && h.Tingkat_Kelas) ? h.Tingkat_Kelas : (s.Tingkat_Kelas || '')).trim();
+        if (kl) kelasSet.add(kl);
+      });
+      const sorted = Array.from(kelasSet).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+      kEl.innerHTML = '<option value="">Semua Kelas</option>' + sorted.map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join('');
+      if (prev && sorted.includes(prev)) kEl.value = prev;
+    }
+
+    function onFilterStudentsUnitOrTaChange() {
+      populateStudentsKelasDropdown();
+      studentsCurrentPage = 1;
+      renderStudentsTable();
+    }
+
+    function onFilterStudentsChange() {
+      studentsCurrentPage = 1;
+      renderStudentsTable();
+    }
+
+    function changeStudentsPageSize(val) {
+      studentsPageSize = (val === 'ALL') ? 999999 : (Number(val) || 25);
+      studentsCurrentPage = 1;
+      renderStudentsTable();
+    }
+
+    function goToStudentsPage(page) {
+      studentsCurrentPage = Math.max(1, Number(page) || 1);
+      renderStudentsTable();
+    }
+
+    function resetStudentFilters() {
+      if (document.getElementById('filterSearch')) document.getElementById('filterSearch').value = '';
+      if (document.getElementById('filterTahunAjaran')) document.getElementById('filterTahunAjaran').value = '';
+      if (document.getElementById('filterUnit')) document.getElementById('filterUnit').value = '';
+      if (document.getElementById('filterKelas')) document.getElementById('filterKelas').value = '';
+      if (document.getElementById('filterStatus')) document.getElementById('filterStatus').value = '';
+      if (document.getElementById('filterSpecial')) document.getElementById('filterSpecial').value = '';
+      if (document.getElementById('filterGelombang')) document.getElementById('filterGelombang').value = '';
+      populateStudentsKelasDropdown();
+      studentsCurrentPage = 1;
+      renderStudentsTable();
+    }
+
+    function renderStudentsPaginationBar(totalFiltered, totalPages, startIdx, endIdx) {
+      const bar = document.getElementById('studentsPaginationBar');
+      if (!bar) return;
+      if (totalFiltered === 0) {
+        bar.innerHTML = '';
+        return;
+      }
+      const btnCls = (active, disabled) => active
+        ? 'px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-extrabold'
+        : (disabled
+          ? 'px-2.5 py-1 rounded-lg bg-slate-50 text-slate-300 cursor-not-allowed'
+          : 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold');
+
+      const pages = [];
+      const maxWin = 5;
+      let startP = Math.max(1, studentsCurrentPage - Math.floor(maxWin / 2));
+      let endP = Math.min(totalPages, startP + maxWin - 1);
+      if (endP - startP + 1 < maxWin) startP = Math.max(1, endP - maxWin + 1);
+      for (let p = startP; p <= endP; p++) pages.push(p);
+
+      bar.innerHTML = `
+        <div class="text-slate-500">Halaman <strong class="text-slate-800">${studentsCurrentPage}</strong> dari <strong class="text-slate-800">${totalPages}</strong> &bull; Baris <strong>${startIdx + 1}–${endIdx}</strong> dari <strong>${totalFiltered}</strong> siswa</div>
+        <div class="flex flex-wrap items-center gap-1">
+          <button type="button" ${studentsCurrentPage <= 1 ? 'disabled' : `onclick="goToStudentsPage(1)"`} class="${btnCls(false, studentsCurrentPage <= 1)}">&laquo;</button>
+          <button type="button" ${studentsCurrentPage <= 1 ? 'disabled' : `onclick="goToStudentsPage(${studentsCurrentPage - 1})"`} class="${btnCls(false, studentsCurrentPage <= 1)}">&lsaquo; Prev</button>
+          ${startP > 1 ? `<button type="button" onclick="goToStudentsPage(1)" class="${btnCls(false, false)}">1</button>${startP > 2 ? '<span class="px-1 text-slate-400">...</span>' : ''}` : ''}
+          ${pages.map(p => `<button type="button" onclick="goToStudentsPage(${p})" class="${btnCls(p === studentsCurrentPage, false)}">${p}</button>`).join('')}
+          ${endP < totalPages ? `${endP < totalPages - 1 ? '<span class="px-1 text-slate-400">...</span>' : ''}<button type="button" onclick="goToStudentsPage(${totalPages})" class="${btnCls(false, false)}">${totalPages}</button>` : ''}
+          <button type="button" ${studentsCurrentPage >= totalPages ? 'disabled' : `onclick="goToStudentsPage(${studentsCurrentPage + 1})"`} class="${btnCls(false, studentsCurrentPage >= totalPages)}">Next &rsaquo;</button>
+          <button type="button" ${studentsCurrentPage >= totalPages ? 'disabled' : `onclick="goToStudentsPage(${totalPages})"`} class="${btnCls(false, studentsCurrentPage >= totalPages)}">&raquo;</button>
+        </div>
+      `;
+    }
+
+    function renderStudentsTable() {
+      const tbody = document.getElementById('studentsTableBody');
+      if (!tbody) return;
+      const q = String(document.getElementById('filterSearch')?.value || '').trim().toLowerCase();
+      const fTA = document.getElementById('filterTahunAjaran')?.value || '';
+      const fUnit = document.getElementById('filterUnit')?.value || '';
+      const fKelas = document.getElementById('filterKelas')?.value || '';
+      const fStat = document.getElementById('filterStatus')?.value || '';
+      const fSpec = document.getElementById('filterSpecial')?.value || '';
+      const fGel = document.getElementById('filterGelombang')?.value || '';
+      const canManage = hasPerm('students_manage');
+      const scopedAll = getScopedStudents();
+
+      const histByStudent = {};
+      if (fTA) {
+        (appState.classHistory || []).forEach(h => {
+          if (String(h.Tahun_Ajaran || '').trim() === fTA) {
+            histByStudent[String(h.ID_Siswa || '')] = h;
+          }
+        });
+      }
+
+      const emptyBanner = document.getElementById('emptyImportBanner');
+      if (emptyBanner) {
+        emptyBanner.classList.toggle('hidden', !(canManage && (appState.students || []).length === 0));
+      }
+
+      const displaySource = scopedAll.map(s => {
+        if (fTA && histByStudent[s.ID_Siswa]) {
+          const h = histByStudent[s.ID_Siswa];
+          return {
+            ...s,
+            Unit_Sekolah: h.Unit_Sekolah || s.Unit_Sekolah,
+            Tingkat_Kelas: h.Tingkat_Kelas || s.Tingkat_Kelas,
+            Rombel: h.Rombel || s.Rombel,
+            Tahun_Ajaran: h.Tahun_Ajaran || fTA,
+            _histStatus: h.Status_Enrolmen || ''
+          };
+        }
+        return s;
+      });
+
+      const filtered = displaySource.filter(s => {
+        if (fTA) {
+          const matchDirect = String(s.Tahun_Ajaran || '').trim() === fTA;
+          const matchHist = !!histByStudent[s.ID_Siswa];
+          if (!matchDirect && !matchHist) return false;
+        }
+        if (fUnit && s.Unit_Sekolah !== fUnit) return false;
+        if (fKelas && String(s.Tingkat_Kelas || '').trim() !== fKelas) return false;
+        if (fStat && s.Status_Siswa !== fStat) return false;
+        if (fGel && String(s.Gelombang_Pendaftaran || '') !== fGel) return false;
+        if (fSpec === 'ANAK_KARYAWAN' && s.Is_Anak_Karyawan !== 'Ya') return false;
+        if (fSpec === 'YATIM_ALL' && !isYatimStatus(s.Status_Yatim)) return false;
+        if (fSpec === 'KIP_BANTUAN' && (!s.Penerima_Bantuan || s.Penerima_Bantuan === 'Tidak Ada')) return false;
+        if (fSpec === 'KERINGANAN' && !hasKeringananStatus(s)) return false;
+        if (q) {
+          const hay = [s.Nama_Lengkap, s.NIS, s.NISN, s.NIK_Siswa, s.Pegawai_Nama_Ortu, s.Nama_Ayah, s.Nama_Ibu, s.Rombel, s.Tingkat_Kelas, s.Tahun_Ajaran].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      const effSize = studentsPageSize >= 999999 ? Math.max(1, filtered.length) : Math.max(1, studentsPageSize);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
+      if (studentsCurrentPage > totalPages) studentsCurrentPage = totalPages;
+      const startIdx = (studentsCurrentPage - 1) * effSize;
+      const endIdx = Math.min(filtered.length, startIdx + effSize);
+      const pageRows = filtered.slice(startIdx, endIdx);
+
+      const metaEl = document.getElementById('studentsTableMeta');
+      if (metaEl) {
+        metaEl.innerText = filtered.length
+          ? `Menampilkan ${startIdx + 1}–${endIdx} dari ${filtered.length} siswa (Total: ${scopedAll.length})`
+          : `0 dari ${scopedAll.length} siswa cocok`;
+      }
+
+      renderStudentsPaginationBar(filtered.length, totalPages, startIdx, endIdx);
+
+      tbody.innerHTML = pageRows.length ? pageRows.map(s => {
+        const badges = [];
+        if (s.Gelombang_Pendaftaran && s.Gelombang_Pendaftaran !== 'Bukan Kelas Awal (Lanjutan)') {
+          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold">${escHtml(s.Gelombang_Pendaftaran)}</span>`);
+        }
+        if (s.Is_Anak_Karyawan === 'Ya') {
+          badges.push(`<div class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold">Anak Karyawan: ${escHtml(s.Pegawai_Nama_Ortu || '-')} (${escHtml(s.Masa_Kerja_Ortu_Text || '-')})</div>`);
+        }
+        if (isYatimStatus(s.Status_Yatim)) {
+          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${escHtml(s.Status_Yatim)}</span>`);
+        }
+        if (hasKeringananStatus(s)) {
+          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">${escHtml(normalizeKeringananValue(s.Kategori_Keringanan))}</span>`);
+        }
+        if (s.Penerima_Bantuan && s.Penerima_Bantuan !== 'Tidak Ada') {
+          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">${escHtml(s.Penerima_Bantuan)}</span>`);
+        }
+        const stCls = s.Status_Siswa === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700';
+        const sidAttr = escHtml(s.ID_Siswa);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-mono text-[11px]">
+              <div class="font-bold text-slate-800">${escHtml(s.NIS || s.ID_Siswa)}</div>
+              <div class="text-slate-400">NISN: ${escHtml(s.NISN || '-')}</div>
+            </td>
+            <td class="py-2.5 px-3">
+              <div class="font-extrabold text-slate-800">${escHtml(s.Nama_Lengkap)}</div>
+              <div class="text-[10px] text-slate-500">${s.JK === 'P' ? 'Perempuan' : 'Laki-laki'} &bull; ${escHtml(s.Tempat_Lahir || '-')}, ${escHtml(s.Tgl_Lahir || '-')}</div>
+            </td>
+            <td class="py-2.5 px-3">
+              <div class="font-bold text-emerald-800">${escHtml(s.Unit_Sekolah)}</div>
+              <div class="text-[10px] text-slate-500">${escHtml(s.Tingkat_Kelas || '-')} ${s.Rombel ? '(' + escHtml(s.Rombel) + ')' : ''}</div>
+              <div class="text-[9px] font-bold text-slate-400">TA: ${escHtml(s.Tahun_Ajaran || '2026/2027')}${s._histStatus ? ` &bull; ${escHtml(s._histStatus)}` : ''}</div>
+            </td>
+            <td class="py-2.5 px-3">
+              <div>Ayah: <strong>${escHtml(s.Nama_Ayah || '-')}</strong></div>
+              <div>Ibu: <strong>${escHtml(s.Nama_Ibu || '-')}</strong></div>
+              <div class="text-[10px] text-slate-400 font-mono">WA: ${escHtml(s.No_WA_Utama || s.No_HP_Ayah || s.No_HP_Ibu || '-')}</div>
+            </td>
+            <td class="py-2.5 px-3 space-y-1">${badges.length ? badges.join(' ') : '<span class="text-slate-400">Reguler</span>'}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${stCls}">${escHtml(s.Status_Siswa || 'Aktif')}</span></td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+              <button onclick="openStudentDetail('${sidAttr}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">Biodata</button>
+              ${canManage ? `<button onclick="openStudentModal('${sidAttr}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200">Edit</button>` : ''}
+              ${canManage ? `<button onclick="deleteStudentUI('${sidAttr}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Hapus</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada data siswa yang cocok dengan filter.</td></tr>`;
+    }
+
+    function suggestNextTahunAjaran(ta) {
+      const m = String(ta || '').match(/^(\d{4})\s*\/\s*(\d{4})$/);
+      if (m) return `${Number(m[1]) + 1}/${Number(m[2]) + 1}`;
+      return ta || '2027/2028';
+    }
+
+    function suggestNextKelas(kelasStr) {
+      const s = String(kelasStr || '').trim();
+      if (!s) return '';
+      if (/tk[-\s]?a/i.test(s)) return s.replace(/a/i, 'B');
+      const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+      const upper = s.toUpperCase();
+      const rIdx = romans.indexOf(upper);
+      if (rIdx >= 0 && rIdx < romans.length - 1) return romans[rIdx + 1];
+      const numMatch = s.match(/^(.*?)(\d+)\s*$/);
+      if (numMatch) return `${numMatch[1]}${Number(numMatch[2]) + 1}`;
+      return '';
+    }
+
+    function getUnitJenjangClient(unitName) {
+      const cleanUnit = String(unitName || '').trim().toLowerCase();
+      const units = typeof getMasterUnits === 'function' ? getMasterUnits(true) : [];
+      const hit = units.find(u =>
+        String(u.Nama_Unit || '').trim().toLowerCase() === cleanUnit ||
+        String(u.Kode_Unit || '').trim().toLowerCase() === cleanUnit
+      );
+      return hit ? String(hit.Jenjang || hit.Nama_Unit || '').trim() : String(unitName || '').trim();
     }
 
     function replaceRombelGradeTokenClient(rombel, oldNum, newNum, isRoman, oldRoman, newRoman) {
