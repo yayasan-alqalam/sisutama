@@ -2504,6 +2504,18 @@
       setTimeout(clearLoginFormInputs, 50);
     }
 
+    function applyOptimisticStudentsPatch_(updatedList) {
+      if (!Array.isArray(appState.students)) appState.students = [];
+      (updatedList || []).forEach(rec => {
+        if (!rec || !rec.ID_Siswa) return;
+        const tid = String(rec.ID_Siswa || '').trim();
+        const idx = appState.students.findIndex(s => String(s.ID_Siswa || '').trim() === tid);
+        if (idx >= 0) appState.students[idx] = { ...appState.students[idx], ...rec };
+        else appState.students.unshift(rec);
+      });
+      renderAllViews();
+    }
+
     async function refreshAllFromServer(showToast) {
       if (isRemoteServerActive()) {
         try {
@@ -4776,7 +4788,8 @@
           .then(res => {
             if (res && res.success) {
               closeStudentModal();
-              refreshAllFromServer(false);
+              if (res.student) applyOptimisticStudentsPatch_([res.student]);
+              else refreshAllFromServer(false);
               Swal.fire('Berhasil', res.message, 'success');
             } else {
               Swal.fire('Gagal', res?.error || 'Gagal menyimpan.', 'error');
@@ -6033,7 +6046,12 @@
           const res = await callSiswaServer('activateSpmbStudentsBatch', [{ items }]);
           if (!res || !res.success) throw new Error(res?.error || 'Gagal mengaktifkan siswa.');
           items.forEach(it => spmbActSelectedIds.delete(it.ID_Siswa));
-          await refreshAllFromServer(false);
+          applyOptimisticStudentsPatch_(items.map(it => ({
+            ID_Siswa: it.ID_Siswa,
+            NIS: it.NIS,
+            Rombel: it.Rombel,
+            Status_Siswa: 'Aktif'
+          })));
           Swal.fire('Berhasil', res.message, 'success');
         } catch (err) {
           Swal.fire('Gagal', err.message || String(err), 'error');
@@ -6076,7 +6094,7 @@
           const res = await callSiswaServer('cancelSpmbCandidateStudent', [{ ID_Siswa: sid, alasan }]);
           if (!res || !res.success) throw new Error(res?.error || 'Gagal membatalkan.');
           spmbActSelectedIds.delete(sid);
-          await refreshAllFromServer(false);
+          applyOptimisticStudentsPatch_([{ ID_Siswa: sid, Status_Siswa: 'Batal SPMB' }]);
           Swal.fire('Dibatalkan', `${res.message} (Tagihan POS belum bayar dihapus: ${res.posVoided || 0}).`, 'success');
         } catch (err) {
           Swal.fire('Gagal', err.message || String(err), 'error');
