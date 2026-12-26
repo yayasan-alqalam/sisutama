@@ -2221,24 +2221,17 @@
         const oldHtml = submitBtn ? submitBtn.innerHTML : '';
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> Memverifikasi &amp; Memuat...';
+          submitBtn.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> Memverifikasi Akun...';
         }
         try {
-          const SIS_IDB_KEY = 'ALQALAM_SIS_SNAP_V1';
-          const snap = await idbGetCacheSis_(SIS_IDB_KEY);
-          const clientVer = (snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
-          const res = await callSiswaServer('loginSiswaApp', [uname, pwHash, true, clientVer]);
+          const res = await callSiswaServer('loginSiswaApp', [uname, pwHash, false]);
           if (res && res.success) {
             currentSiswaUser = res.user;
             currentSiswaUser.permissions = resolveUserPermissions(currentSiswaUser);
             try { localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(currentSiswaUser)); } catch (err) {}
-            let bootData = res.initialData || null;
-            if (bootData && bootData.unchanged) {
-              bootData = (snap && snap.data) ? snap.data : null;
-            } else if (bootData && bootData.success && bootData.dataVersion) {
-              idbPutCacheSis_(SIS_IDB_KEY, { dataVersion: bootData.dataVersion, savedAt: Date.now(), data: bootData });
-            }
-            enterSiswaShell(bootData);
+            const snap = await idbGetCacheSis_('ALQALAM_SIS_SNAP_V1');
+            const hasSnap = !!(snap && snap.data && snap.data.success);
+            enterSiswaShell(hasSnap ? snap.data : null, hasSnap);
           } else {
             Swal.fire('Login Gagal', res?.error || 'Username atau password salah.', 'error');
           }
@@ -2380,7 +2373,7 @@
       renderAllViews();
     }
 
-    function enterSiswaShell(preloadedData) {
+    function enterSiswaShell(preloadedData, needsBgSync) {
       document.getElementById('loginOverlay').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       clearLoginFormInputs();
@@ -2407,6 +2400,9 @@
       switchView(firstAllowed ? firstAllowed[0] : 'dashboard');
       if (preloadedData && preloadedData.success) {
         applyLoadedSiswaData(preloadedData);
+        if (needsBgSync) {
+          refreshAllFromServer(false).catch(() => {});
+        }
       } else {
         refreshAllFromServer(false);
       }
@@ -2425,7 +2421,15 @@
     async function refreshAllFromServer(showToast) {
       if (isRemoteServerActive()) {
         try {
-          const res = await callSiswaServer('getInitialStudentAppData', [!!showToast]);
+          const snap = !showToast ? await idbGetCacheSis_('ALQALAM_SIS_SNAP_V1') : null;
+          const clientVer = (!showToast && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
+          const res = await callSiswaServer('getInitialStudentAppData', [!!showToast, clientVer]);
+          if (res && res.unchanged) {
+            if (!(appState.students && appState.students.length) && snap && snap.data) {
+              applyLoadedSiswaData(snap.data);
+            }
+            return;
+          }
           if (res && res.success) {
             applyLoadedSiswaData(res);
             if (res.dataVersion) {
@@ -2436,7 +2440,9 @@
             Swal.fire('Gagal Memuat', res?.error || 'Gagal membaca database.', 'error');
           }
         } catch (err) {
-          Swal.fire('Error', err.message, 'error');
+          if (showToast || !(appState.students && appState.students.length)) {
+            Swal.fire('Error', err.message, 'error');
+          }
         }
       } else {
         const db = getDemoSiswaDB();
@@ -2583,378 +2589,94 @@
 
     function renderDashboard() {
       const list = getScopedStudents();
-      const aktif = list.filter(s => (s.Status_Siswa || 'Aktif') === 'Aktif');
-      const anakKaryawan = list.filter(s => s.Is_Anak_Karyawan === 'Ya');
-      const yatimAll = list.filter(s => /^(Yatim|Piatu|Yatim Piatu)$/i.test(String(s.Status_Yatim || '').trim()));
-      const beasiswa = list.filter(s => hasKeringananStatus(s));
-      const asrama = list.filter(s => /mukim|asrama/i.test(String(s.Status_Asrama || '')));
+      const aktif = list.filter(s => /^(Aktif|Pindahan Masuk)$/i.test(String(s.Status_Siswa || 'Aktif')));
+      const yatimCount = aktif.filter(s => isYatimStatus(s.Status_Yatim)).length;
+      const empCount = aktif.filter(s => s.Is_Anak_Karyawan === 'Ya').length;
+      const nonAktif = list.length - aktif.length;
+      const pindahanCount = aktif.filter(s => /pindahan/i.test(String(s.Status_Siswa || ''))).length;
 
-      const kpi = [
-        { lbl: 'Total Siswa Terdaftar', val: list.length, sub: `${aktif.length} Siswa Aktif`, cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-        { lbl: 'Anak Karyawan (HRIS)', val: anakKaryawan.length, sub: 'Tersinkron TMT & Masa Kerja', cls: 'bg-teal-50 text-teal-800 border-teal-200' },
-        { lbl: 'Yatim / Piatu / Yatim Piatu', val: yatimAll.length, sub: 'Prioritas Pembinaan & Beasiswa', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-        { lbl: 'Penerima Beasiswa / Keringanan', val: beasiswa.length, sub: 'Status Khusus / Keringanan', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
-        { lbl: 'Santri Mukim (Asrama)', val: asrama.length, sub: 'Pondok / Asrama', cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' }
-      ];
-      document.getElementById('dashKpiCards').innerHTML = kpi.map(k => `
-        <div class="rounded-2xl p-4 border ${k.cls} shadow-sm">
-          <div class="text-[11px] font-bold opacity-80">${k.lbl}</div>
-          <div class="text-2xl font-extrabold mt-1">${k.val}</div>
-          <div class="text-[10px] opacity-75 mt-0.5">${k.sub}</div>
-        </div>
-      `).join('');
-
-      const masterUnits = getMasterUnits(true);
-      const unitNames = masterUnits.map(u => u.Nama_Unit);
-      list.forEach(s => {
-        const su = String(s.Unit_Sekolah || '').trim();
-        if (su && !unitNames.includes(su)) unitNames.push(su);
-      });
-      const unitLabels = unitNames.map(name => {
-        const hit = masterUnits.find(u => u.Nama_Unit === name);
-        return hit && hit.Kode_Unit ? hit.Kode_Unit : name;
-      });
-      const unitCounts = unitNames.map(u => list.filter(s => s.Unit_Sekolah === u).length);
-      const ctxU = document.getElementById('chartUnitSiswa');
-      if (ctxU && typeof Chart !== 'undefined') {
-        if (chartUnitInst) chartUnitInst.destroy();
-        chartUnitInst = new Chart(ctxU, {
-          type: 'bar',
-          data: {
-            labels: unitLabels,
-            datasets: [{ label: 'Jumlah Siswa', data: unitCounts, backgroundColor: '#059669', borderRadius: 8 }]
-          },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-        });
-      }
-
-      const yatimC = list.filter(s => s.Status_Yatim === 'Yatim').length;
-      const piatuC = list.filter(s => s.Status_Yatim === 'Piatu').length;
-      const ypC = list.filter(s => s.Status_Yatim === 'Yatim Piatu').length;
-      const regC = Math.max(0, list.length - anakKaryawan.length - yatimC - piatuC - ypC);
-      const ctxS = document.getElementById('chartSocialSiswa');
-      if (ctxS && typeof Chart !== 'undefined') {
-        if (chartSocialInst) chartSocialInst.destroy();
-        chartSocialInst = new Chart(ctxS, {
-          type: 'doughnut',
-          data: {
-            labels: ['Reguler', 'Anak Karyawan', 'Yatim', 'Piatu', 'Yatim Piatu'],
-            datasets: [{ data: [regC, anakKaryawan.length, yatimC, piatuC, ypC], backgroundColor: ['#94a3b8', '#0d9488', '#f59e0b', '#fb923c', '#e11d48'] }]
-          },
-          options: { responsive: true, maintainAspectRatio: false }
-        });
-      }
-
-      const recent = list.slice(-5).reverse();
-      document.getElementById('dashRecentList').innerHTML = recent.length ? `
-        <table class="w-full text-left border-collapse text-xs">
-          <thead><tr class="bg-slate-50 border-y border-slate-200 text-slate-500 text-[10px]"><th class="py-2 px-3">NIS</th><th class="py-2 px-3">Nama</th><th class="py-2 px-3">Unit &amp; Kelas</th><th class="py-2 px-3">Keterangan Sosial / HRIS</th></tr></thead>
-          <tbody class="divide-y divide-slate-100">${recent.map(s => `
-            <tr class="hover:bg-slate-50">
-              <td class="py-2 px-3 font-mono">${escHtml(s.NIS || s.ID_Siswa)}</td>
-              <td class="py-2 px-3 font-bold">${escHtml(s.Nama_Lengkap)}</td>
-              <td class="py-2 px-3">${escHtml(s.Unit_Sekolah)} • ${escHtml(s.Tingkat_Kelas || '-')}</td>
-              <td class="py-2 px-3">${s.Is_Anak_Karyawan === 'Ya' ? `<span class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px]">Anak Karyawan (${escHtml(s.Pegawai_Nama_Ortu || '-')} • ${escHtml(s.Masa_Kerja_Ortu_Text || '-')})</span>` : ''} ${/^(Yatim|Piatu|Yatim Piatu)$/i.test(s.Status_Yatim || '') ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">${escHtml(s.Status_Yatim)}</span>` : ''}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>` : '<div class="text-center py-4 text-slate-400 text-xs">Belum ada data siswa.</div>';
-    }
-
-    let studentsCurrentPage = 1;
-    let studentsPageSize = 25;
-
-    function onFilterStudentsChange() {
-      studentsCurrentPage = 1;
-      renderStudentsTable();
-    }
-
-    function changeStudentsPageSize(val) {
-      studentsPageSize = (val === 'ALL') ? 999999 : (Number(val) || 25);
-      studentsCurrentPage = 1;
-      renderStudentsTable();
-    }
-
-    function goToStudentsPage(page) {
-      studentsCurrentPage = Math.max(1, Number(page) || 1);
-      renderStudentsTable();
-    }
-
-    function populateStudentClassFilter() {
-      const sel = document.getElementById('filterKelas');
-      if (!sel) return;
-      const prevK = sel.value;
-      const fUnit = document.getElementById('filterUnit')?.value || '';
-      const fTA = document.getElementById('filterTahunAjaran')?.value || '';
-      const histByStu = {};
-      if (fTA) {
-        (appState.classHistory || []).forEach(h => {
-          if (String(h.Tahun_Ajaran || '').trim() === fTA) histByStu[String(h.ID_Siswa || '')] = h;
-        });
-      }
-      const kelasSet = new Set();
-      getScopedStudents().forEach(s => {
-        const h = fTA ? histByStu[s.ID_Siswa] : null;
-        if (fTA && !h && String(s.Tahun_Ajaran || '').trim() !== fTA) return;
-        const unitVal = h ? (h.Unit_Sekolah || s.Unit_Sekolah) : s.Unit_Sekolah;
-        const kelasVal = h ? (h.Tingkat_Kelas || s.Tingkat_Kelas) : s.Tingkat_Kelas;
-        if (fUnit && unitVal !== fUnit) return;
-        if (kelasVal) kelasSet.add(String(kelasVal).trim());
-      });
-      const sorted = Array.from(kelasSet).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
-      sel.innerHTML = `<option value="">Semua Kelas</option>` + sorted.map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join('');
-      if (prevK && kelasSet.has(prevK)) sel.value = prevK;
-    }
-
-    function onFilterStudentsUnitOrTaChange() {
-      populateStudentClassFilter();
-      onFilterStudentsChange();
-    }
-
-    function resetStudentFilters() {
-      if (document.getElementById('filterSearch')) document.getElementById('filterSearch').value = '';
-      if (document.getElementById('filterTahunAjaran')) document.getElementById('filterTahunAjaran').value = '';
-      if (document.getElementById('filterUnit')) document.getElementById('filterUnit').value = '';
-      if (document.getElementById('filterKelas')) document.getElementById('filterKelas').value = '';
-      populateStudentClassFilter();
-      if (document.getElementById('filterStatus')) document.getElementById('filterStatus').value = '';
-      if (document.getElementById('filterSpecial')) document.getElementById('filterSpecial').value = '';
-      if (document.getElementById('filterGelombang')) document.getElementById('filterGelombang').value = '';
-      studentsCurrentPage = 1;
-      renderStudentsTable();
-    }
-
-    function renderStudentsPaginationBar(totalFiltered, totalPages, startIdx, endIdx) {
-      const bar = document.getElementById('studentsPaginationBar');
-      if (!bar) return;
-      if (totalFiltered === 0) {
-        bar.innerHTML = '';
-        return;
-      }
-      const btnCls = (active, disabled) => active
-        ? 'px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-extrabold'
-        : (disabled
-          ? 'px-2.5 py-1 rounded-lg bg-slate-50 text-slate-300 cursor-not-allowed'
-          : 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold');
-
-      const pages = [];
-      const maxWin = 5;
-      let startP = Math.max(1, studentsCurrentPage - Math.floor(maxWin / 2));
-      let endP = Math.min(totalPages, startP + maxWin - 1);
-      if (endP - startP + 1 < maxWin) startP = Math.max(1, endP - maxWin + 1);
-      for (let p = startP; p <= endP; p++) pages.push(p);
-
-      bar.innerHTML = `
-        <div class="text-slate-500">Halaman <strong class="text-slate-800">${studentsCurrentPage}</strong> dari <strong class="text-slate-800">${totalPages}</strong> &bull; Baris <strong>${startIdx + 1}–${endIdx}</strong> dari <strong>${totalFiltered}</strong> siswa</div>
-        <div class="flex flex-wrap items-center gap-1">
-          <button type="button" ${studentsCurrentPage <= 1 ? 'disabled' : `onclick="goToStudentsPage(1)"`} class="${btnCls(false, studentsCurrentPage <= 1)}">&laquo;</button>
-          <button type="button" ${studentsCurrentPage <= 1 ? 'disabled' : `onclick="goToStudentsPage(${studentsCurrentPage - 1})"`} class="${btnCls(false, studentsCurrentPage <= 1)}">&lsaquo; Prev</button>
-          ${startP > 1 ? `<button type="button" onclick="goToStudentsPage(1)" class="${btnCls(false, false)}">1</button>${startP > 2 ? '<span class="px-1 text-slate-400">...</span>' : ''}` : ''}
-          ${pages.map(p => `<button type="button" onclick="goToStudentsPage(${p})" class="${btnCls(p === studentsCurrentPage, false)}">${p}</button>`).join('')}
-          ${endP < totalPages ? `${endP < totalPages - 1 ? '<span class="px-1 text-slate-400">...</span>' : ''}<button type="button" onclick="goToStudentsPage(${totalPages})" class="${btnCls(false, false)}">${totalPages}</button>` : ''}
-          <button type="button" ${studentsCurrentPage >= totalPages ? 'disabled' : `onclick="goToStudentsPage(${studentsCurrentPage + 1})"`} class="${btnCls(false, studentsCurrentPage >= totalPages)}">Next &rsaquo;</button>
-          <button type="button" ${studentsCurrentPage >= totalPages ? 'disabled' : `onclick="goToStudentsPage(${totalPages})"`} class="${btnCls(false, studentsCurrentPage >= totalPages)}">&raquo;</button>
-        </div>
-      `;
-    }
-
-    function renderStudentsTable() {
-      const tbody = document.getElementById('studentsTableBody');
-      if (!tbody) return;
-      const q = String(document.getElementById('filterSearch')?.value || '').trim().toLowerCase();
-      const fTA = document.getElementById('filterTahunAjaran')?.value || '';
-      const fUnit = document.getElementById('filterUnit')?.value || '';
-      const fKelas = document.getElementById('filterKelas')?.value || '';
-      const fStat = document.getElementById('filterStatus')?.value || '';
-      const fSpec = document.getElementById('filterSpecial')?.value || '';
-      const fGel = document.getElementById('filterGelombang')?.value || '';
-      populateStudentClassFilter();
-      const canManage = hasPerm('students_manage');
-      const scopedAll = getScopedStudents();
-
-      const histByStudent = {};
-      if (fTA) {
-        (appState.classHistory || []).forEach(h => {
-          if (String(h.Tahun_Ajaran || '').trim() === fTA) {
-            histByStudent[String(h.ID_Siswa || '')] = h;
-          }
-        });
-      }
-
-      const emptyBanner = document.getElementById('emptyImportBanner');
-      if (emptyBanner) {
-        emptyBanner.classList.toggle('hidden', !(canManage && (appState.students || []).length === 0));
-      }
-
-      const displaySource = scopedAll.map(s => {
-        if (fTA && histByStudent[s.ID_Siswa]) {
-          const h = histByStudent[s.ID_Siswa];
-          return {
-            ...s,
-            Unit_Sekolah: h.Unit_Sekolah || s.Unit_Sekolah,
-            Tingkat_Kelas: h.Tingkat_Kelas || s.Tingkat_Kelas,
-            Rombel: h.Rombel || s.Rombel,
-            Tahun_Ajaran: h.Tahun_Ajaran || fTA,
-            _histStatus: h.Status_Enrolmen || ''
-          };
-        }
-        return s;
-      });
-
-      const filtered = displaySource.filter(s => {
-        if (fTA) {
-          const matchDirect = String(s.Tahun_Ajaran || '').trim() === fTA;
-          const matchHist = !!histByStudent[s.ID_Siswa];
-          if (!matchDirect && !matchHist) return false;
-        }
-        if (fUnit && s.Unit_Sekolah !== fUnit) return false;
-        if (fKelas && String(s.Tingkat_Kelas || '').trim() !== fKelas) return false;
-        if (fStat && s.Status_Siswa !== fStat) return false;
-        if (fGel && String(s.Gelombang_Pendaftaran || '') !== fGel) return false;
-        if (fSpec === 'ANAK_KARYAWAN' && s.Is_Anak_Karyawan !== 'Ya') return false;
-        if (fSpec === 'YATIM_ALL' && !/^(Yatim|Piatu|Yatim Piatu)$/i.test(String(s.Status_Yatim || ''))) return false;
-        if (fSpec === 'KIP_BANTUAN' && (!s.Penerima_Bantuan || s.Penerima_Bantuan === 'Tidak Ada')) return false;
-        if (fSpec === 'KERINGANAN' && !hasKeringananStatus(s)) return false;
-        if (q) {
-          const hay = [s.Nama_Lengkap, s.NIS, s.NISN, s.NIK_Siswa, s.Pegawai_Nama_Ortu, s.Nama_Ayah, s.Nama_Ibu, s.Rombel, s.Tingkat_Kelas, s.Tahun_Ajaran].join(' ').toLowerCase();
-          if (hay.indexOf(q) === -1) return false;
-        }
-        return true;
-      });
-
-      const effSize = studentsPageSize >= 999999 ? Math.max(1, filtered.length) : Math.max(1, studentsPageSize);
-      const totalPages = Math.max(1, Math.ceil(filtered.length / effSize));
-      if (studentsCurrentPage > totalPages) studentsCurrentPage = totalPages;
-      const startIdx = (studentsCurrentPage - 1) * effSize;
-      const endIdx = Math.min(filtered.length, startIdx + effSize);
-      const pageRows = filtered.slice(startIdx, endIdx);
-
-      const metaEl = document.getElementById('studentsTableMeta');
-      if (metaEl) {
-        metaEl.innerText = filtered.length
-          ? `Menampilkan ${startIdx + 1}–${endIdx} dari ${filtered.length} siswa (Total: ${scopedAll.length})`
-          : `0 dari ${scopedAll.length} siswa cocok`;
-      }
-
-      renderStudentsPaginationBar(filtered.length, totalPages, startIdx, endIdx);
-
-      tbody.innerHTML = pageRows.length ? pageRows.map(s => {
-        const badges = [];
-        if (s.Gelombang_Pendaftaran && s.Gelombang_Pendaftaran !== 'Bukan Kelas Awal (Lanjutan)') {
-          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold">${escHtml(s.Gelombang_Pendaftaran)}</span>`);
-        }
-        if (s.Is_Anak_Karyawan === 'Ya') {
-          badges.push(`<div class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold">Anak Karyawan: ${escHtml(s.Pegawai_Nama_Ortu || '-')} (${escHtml(s.Masa_Kerja_Ortu_Text || '-')})</div>`);
-        }
-        if (/^(Yatim|Piatu|Yatim Piatu)$/i.test(String(s.Status_Yatim || ''))) {
-          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">${escHtml(s.Status_Yatim)}</span>`);
-        }
-        if (hasKeringananStatus(s)) {
-          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">${escHtml(normalizeKeringananValue(s.Kategori_Keringanan))}</span>`);
-        }
-        if (s.Penerima_Bantuan && s.Penerima_Bantuan !== 'Tidak Ada') {
-          badges.push(`<span class="inline-block px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">${escHtml(s.Penerima_Bantuan)}</span>`);
-        }
-        const stCls = s.Status_Siswa === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700';
-        const sidAttr = escHtml(s.ID_Siswa);
-        return `
-          <tr class="hover:bg-slate-50">
-            <td class="py-2.5 px-3 font-mono text-[11px]">
-              <div class="font-bold text-slate-800">${escHtml(s.NIS || s.ID_Siswa)}</div>
-              <div class="text-slate-400">NISN: ${escHtml(s.NISN || '-')}</div>
-            </td>
-            <td class="py-2.5 px-3">
-              <div class="font-extrabold text-slate-800">${escHtml(s.Nama_Lengkap)}</div>
-              <div class="text-[10px] text-slate-500">${s.JK === 'P' ? 'Perempuan' : 'Laki-laki'} &bull; ${escHtml(s.Tempat_Lahir || '-')}, ${escHtml(s.Tgl_Lahir || '-')}</div>
-            </td>
-            <td class="py-2.5 px-3">
-              <div class="font-bold text-emerald-800">${escHtml(s.Unit_Sekolah)}</div>
-              <div class="text-[10px] text-slate-500">${escHtml(s.Tingkat_Kelas || '-')} ${s.Rombel ? '(' + escHtml(s.Rombel) + ')' : ''}</div>
-              <div class="text-[9px] font-bold text-slate-400">TA: ${escHtml(s.Tahun_Ajaran || '2026/2027')}${s._histStatus ? ` &bull; ${escHtml(s._histStatus)}` : ''}</div>
-            </td>
-            <td class="py-2.5 px-3">
-              <div>Ayah: <strong>${escHtml(s.Nama_Ayah || '-')}</strong></div>
-              <div>Ibu: <strong>${escHtml(s.Nama_Ibu || '-')}</strong></div>
-              <div class="text-[10px] text-slate-400 font-mono">WA: ${escHtml(s.No_WA_Utama || s.No_HP_Ayah || s.No_HP_Ibu || '-')}</div>
-            </td>
-            <td class="py-2.5 px-3 space-y-1">${badges.length ? badges.join(' ') : '<span class="text-slate-400">Reguler</span>'}</td>
-            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${stCls}">${escHtml(s.Status_Siswa || 'Aktif')}</span></td>
-            <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
-              <button onclick="openStudentDetail('${sidAttr}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">Biodata</button>
-              ${canManage ? `<button onclick="openStudentModal('${sidAttr}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px] border border-amber-200">Edit</button>` : ''}
-              ${canManage ? `<button onclick="deleteStudentUI('${sidAttr}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Hapus</button>` : ''}
-            </td>
-          </tr>
+      const kpiEl = document.getElementById('dashKpiCards');
+      if (kpiEl) {
+        kpiEl.innerHTML = `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm"><div class="text-[10px] font-bold text-slate-400 uppercase">Total Siswa Terdaftar</div><div class="text-2xl font-extrabold text-slate-900 mt-1">${list.length}</div><div class="text-[10px] text-slate-500 mt-0.5">${aktif.length} Aktif &bull; ${nonAktif} Alumni/Keluar</div></div>
+          <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm"><div class="text-[10px] font-bold text-emerald-700 uppercase">Siswa Aktif</div><div class="text-2xl font-extrabold text-emerald-800 mt-1">${aktif.length}</div><div class="text-[10px] text-emerald-600 mt-0.5">${pindahanCount} Pindahan Masuk</div></div>
+          <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm"><div class="text-[10px] font-bold text-amber-700 uppercase">Anak Karyawan HRIS</div><div class="text-2xl font-extrabold text-amber-800 mt-1">${empCount}</div><div class="text-[10px] text-amber-600 mt-0.5">Terhubung HRIS Utama</div></div>
+          <div class="bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm"><div class="text-[10px] font-bold text-indigo-700 uppercase">Yatim / Piatu / YP</div><div class="text-2xl font-extrabold text-indigo-800 mt-1">${yatimCount}</div><div class="text-[10px] text-indigo-600 mt-0.5">Prioritas Program Sosial</div></div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm"><div class="text-[10px] font-bold text-slate-500 uppercase">Alumni / Mutasi Keluar</div><div class="text-2xl font-extrabold text-slate-700 mt-1">${nonAktif}</div><div class="text-[10px] text-slate-500 mt-0.5">Arsip Riwayat Pendidikan</div></div>
         `;
-      }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada data siswa yang cocok dengan filter.</td></tr>`;
+      }
+
+      try {
+        const unitMap = {};
+        aktif.forEach(s => { const u = s.Unit_Sekolah || 'Lainnya'; unitMap[u] = (unitMap[u] || 0) + 1; });
+        const uLabels = Object.keys(unitMap);
+        const uVals = uLabels.map(k => unitMap[k]);
+        const c1 = document.getElementById('chartUnitSiswa');
+        if (c1 && typeof Chart !== 'undefined') {
+          if (chartUnitInst) chartUnitInst.destroy();
+          chartUnitInst = new Chart(c1.getContext('2d'), {
+            type: 'bar',
+            data: { labels: uLabels, datasets: [{ label: 'Siswa Aktif', data: uVals, backgroundColor: '#047857', borderRadius: 8 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+          });
+        }
+        const c2 = document.getElementById('chartSocialSiswa');
+        if (c2 && typeof Chart !== 'undefined') {
+          if (chartSocialInst) chartSocialInst.destroy();
+          const reg = Math.max(0, aktif.length - yatimCount - empCount);
+          chartSocialInst = new Chart(c2.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+              labels: ['Reguler', 'Anak Karyawan HRIS', 'Yatim / Piatu'],
+              datasets: [{ data: [reg, empCount, yatimCount], backgroundColor: ['#0f766e', '#d97706', '#4f46e5'] }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+          });
+        }
+      } catch (eChart) {}
+
+      const recEl = document.getElementById('dashRecentList');
+      if (recEl) {
+        const latest = list.slice(-8).reverse();
+        recEl.innerHTML = latest.length ? `
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-[10px] uppercase text-slate-500">
+              <tr><th class="py-2 px-3">NIS</th><th class="py-2 px-3">Nama Siswa</th><th class="py-2 px-3">Unit &amp; Kelas</th><th class="py-2 px-3">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${latest.map(s => `<tr><td class="py-2 px-3 font-mono">${escHtml(s.NIS || '-')}</td><td class="py-2 px-3 font-bold">${escHtml(s.Nama_Lengkap)}</td><td class="py-2 px-3">${escHtml(s.Unit_Sekolah || '-')} • ${escHtml(s.Tingkat_Kelas || '-')}</td><td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-[10px]">${escHtml(s.Status_Siswa || 'Aktif')}</span></td></tr>`).join('')}
+            </tbody>
+          </table>
+        ` : `<div class="py-6 text-center text-slate-400">Belum ada data siswa.</div>`;
+      }
     }
 
-    /* ================= MENU NAIK KELAS ================= */
-    function suggestNextTahunAjaran(ta) {
-      const m = String(ta || '').match(/^(\d{4})\s*\/\s*(\d{4})$/);
-      if (m) return `${Number(m[1]) + 1}/${Number(m[2]) + 1}`;
-      return ta || '2027/2028';
-    }
-
-    function suggestNextKelas(kelasStr) {
-      const s = String(kelasStr || '').trim();
-      if (!s) return '';
-      if (/tk[-\s]?a/i.test(s)) return s.replace(/a/i, 'B');
-      const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-      const upper = s.toUpperCase();
-      const rIdx = romans.indexOf(upper);
-      if (rIdx >= 0 && rIdx < romans.length - 1) return romans[rIdx + 1];
-      const numMatch = s.match(/^(.*?)(\d+)\s*$/);
-      if (numMatch) return `${numMatch[1]}${Number(numMatch[2]) + 1}`;
-      return '';
-    }
-
-    function getUnitJenjangClient(unitName) {
-      const cleanUnit = String(unitName || '').trim().toLowerCase();
-      const units = typeof getMasterUnits === 'function' ? getMasterUnits(true) : [];
-      const hit = units.find(u =>
-        String(u.Nama_Unit || '').trim().toLowerCase() === cleanUnit ||
-        String(u.Kode_Unit || '').trim().toLowerCase() === cleanUnit
-      );
-      return hit ? String(hit.Jenjang || hit.Nama_Unit || '').trim() : String(unitName || '').trim();
-    }
-
-    function replaceRombelGradeTokenClient(rombelStr, oldNum, nextNum, isRoman, oldRoman, nextRoman) {
-      const r = String(rombelStr || '').trim();
+    function replaceRombelGradeTokenClient(rombel, oldNum, newNum, isRoman, oldRoman, newRoman) {
+      const r = String(rombel || '').trim();
       if (!r) return '';
-      if (isRoman && oldRoman && nextRoman) {
-        const rxRom = new RegExp('(^|[\\s\\-])' + oldRoman + '(?=$|[\\s\\-A-Za-z])', 'i');
-        if (rxRom.test(r)) return r.replace(rxRom, '$1' + nextRoman);
+      if (isRoman && oldRoman && newRoman) {
+        return r.replace(new RegExp('\\b' + oldRoman + '\\b', 'i'), newRoman);
       }
-      if (oldNum !== null && nextNum !== null) {
-        const rxNum = new RegExp('(^|[\\s\\-])' + String(oldNum) + '(?=$|[\\s\\-A-Za-z])');
-        if (rxNum.test(r)) return r.replace(rxNum, '$1' + String(nextNum));
-      }
-      return r;
+      return r.replace(new RegExp('\\b' + oldNum + '\\b'), String(newNum));
     }
 
-    function resolveAutoPromotionPlanClient(unitName, kelasStr, rombelStr) {
-      const s = String(kelasStr || '').trim();
-      const jenjang = getUnitJenjangClient(unitName);
-      const jLower = jenjang.toLowerCase();
-      const uLower = String(unitName || '').toLowerCase();
+    function resolveAutoPromotionPlanClient(unitSekolah, tingkatKelas, rombel) {
+      const s = String(tingkatKelas || '').trim();
+      const rombelStr = String(rombel || '').trim();
+      const uLower = String(unitSekolah || '').trim().toLowerCase();
+      const unitObj = (appState.units || []).find(u => String(u.Nama_Unit || '').trim().toLowerCase() === uLower);
+      const jLower = String(unitObj?.Jenjang || '').trim().toLowerCase();
 
-      if (/\btk\b|paud/i.test(jLower) || /\btkit\b|\btk\b|paud/i.test(uLower)) {
-        if (/(^|[\s\-])b($|[\s\-0-9])/i.test(s) || /tk[\s\-]*b/i.test(s)) {
+      let finalGrade = null;
+      let jenjangLabel = '';
+      if (/\btk\b|paud|\bra\b/i.test(jLower) || /\btkit\b/i.test(uLower)) {
+        if (/^tk\s*a$/i.test(s) || /\ba\b/i.test(s)) {
+          return { mode: 'PROMOTE', targetKelas: s.replace(/a/i, 'B'), targetRombel: rombelStr, isFinal: false };
+        }
+        if (/^tk\s*b$/i.test(s) || /\bb\b/i.test(s)) {
           return { mode: 'GRADUATE', targetKelas: s, targetRombel: rombelStr, isFinal: true, reason: 'Kelas Akhir TK' };
         }
-        if (/kb|play\s*group|pg/i.test(s)) {
-          return { mode: 'PROMOTE', targetKelas: 'TK-A', targetRombel: rombelStr, isFinal: false };
-        }
-        if (/(^|[\s\-])a($|[\s\-0-9])/i.test(s) || /tk[\s\-]*a/i.test(s)) {
-          const nextK = s.replace(/(^|[\s\-]|tk)a(?=$|[\s\-0-9])/i, '$1B');
-          const nextR = String(rombelStr || '').replace(/(^|[\s\-]|tk)a(?=$|[\s\-0-9])/i, '$1B');
-          return { mode: 'PROMOTE', targetKelas: nextK, targetRombel: nextR, isFinal: false };
-        }
-      }
-
-      let finalGrade = 0;
-      let jenjangLabel = jenjang || unitName || 'Unit';
-      if (/\bsd\b|\bmi\b/i.test(jLower) || /\bsdit\b/i.test(uLower)) {
+      } else if (/\bsd\b|\bmi\b/i.test(jLower) || /\bsdit\b/i.test(uLower)) {
         finalGrade = 6;
         jenjangLabel = 'SD';
       } else if (/\bsmp\b|\bmts\b/i.test(jLower) || /\bsmpit\b/i.test(uLower)) {
@@ -5677,7 +5399,12 @@
       }
     }
 
-    window.addEventListener('DOMContentLoaded', initSiswaApp);
+    window.addEventListener('DOMContentLoaded', () => {
+      initSiswaApp();
+      if (!currentSiswaUser && isRemoteServerActive()) {
+        try { callSiswaServer('ping', []).catch(() => {}); } catch (e) {}
+      }
+    });
   </script>
 </body>
 </html>
