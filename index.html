@@ -102,6 +102,11 @@
         <button id="nav-promotion" onclick="switchView('promotion')" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-emerald-100/80 hover:bg-emerald-800/50 shrink-0">
           <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i> <span>Naik Kelas</span>
         </button>
+        <button id="nav-aktivasi-spmb" onclick="switchView('aktivasi-spmb')" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-emerald-100/80 hover:bg-emerald-800/50 shrink-0">
+          <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i>
+          <span class="flex-1 text-left truncate">Aktivasi Siswa Baru</span>
+          <span id="navBadgeAktivasiSpmb" class="hidden px-1.5 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold text-[10px]">0</span>
+        </button>
         <button id="nav-mutasi" onclick="switchView('mutasi')" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-emerald-100/80 hover:bg-emerald-800/50 shrink-0">
           <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i>
           <span class="flex-1 text-left truncate">Mutasi Siswa</span>
@@ -222,9 +227,11 @@
               <select id="filterStatus" onchange="onFilterStudentsChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white">
                 <option value="">Semua Status</option>
                 <option value="Aktif">Aktif</option>
+                <option value="Calon / Daftar Ulang">Calon / Daftar Ulang (SPMB)</option>
                 <option value="Pindahan Masuk">Pindahan Masuk</option>
                 <option value="Lulus / Alumni">Lulus / Alumni</option>
                 <option value="Mutasi Keluar">Mutasi Keluar</option>
+                <option value="Batal SPMB">Batal SPMB</option>
               </select>
               <select id="filterSpecial" onchange="onFilterStudentsChange()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] bg-white">
                 <option value="">Semua Kategori</option>
@@ -419,6 +426,75 @@
               </thead>
               <tbody id="promoTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
+          </div>
+        </section>
+
+        <!-- VIEW 2B2: AKTIVASI SISWA BARU (SPMB -> POS -> SIS UTAMA) -->
+        <section id="view-aktivasi-spmb" class="hidden space-y-4 text-xs">
+          <div class="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white rounded-2xl p-4 shadow flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1">
+              <h3 class="font-extrabold text-sm flex items-center gap-2">
+                <span>Aktivasi Siswa Baru (Lulus Observasi SPMB &rarr; Siswa Aktif)</span>
+              </h3>
+              <p class="text-[11px] text-emerald-100/90">
+                Calon siswa yang telah <strong>Lulus Observasi</strong> bisa langsung diaktifkan menjadi <strong>Siswa Aktif</strong> dengan mengisi <strong>NIS manual &amp; Rombel</strong>, tanpa harus menunggu seluruh tagihan Daftar Ulang POS lunas.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" onclick="loadSpmbPosBillingStatus(true)" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] flex items-center gap-1.5 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span>Sync Bayar POS</span>
+              </button>
+              <button type="button" onclick="downloadSpmbActivationTemplateExcel()" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] flex items-center gap-1.5 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> <span>Template NIS (.xlsx)</span>
+              </button>
+              <label class="cursor-pointer px-3 py-2 rounded-xl bg-sky-500/90 hover:bg-sky-500 text-white font-bold text-[11px] flex items-center gap-1.5 transition">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> <span>Import NIS (.xlsx)</span>
+                <input type="file" accept=".xlsx,.xls" onchange="handleImportSpmbActivationExcel(event)" class="hidden">
+              </label>
+              <button type="button" onclick="submitActivateSelectedSpmbBatch()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-[11px] flex items-center gap-1.5 shadow transition">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> <span>Aktifkan Terpilih</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="spmbActKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <input id="spmbActSearch" type="text" oninput="renderAktivasiSpmbView()" placeholder="Cari nama siswa, asal sekolah, SPMB..." class="col-span-2 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600">
+              <select id="spmbActFilterTa" onchange="renderAktivasiSpmbView()" class="border border-emerald-200 rounded-xl px-2.5 py-2 text-xs bg-emerald-50/60 font-bold text-emerald-900">
+                <option value="">Semua Tahun Ajaran</option>
+              </select>
+              <select id="spmbActFilterUnit" onchange="renderAktivasiSpmbView()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white font-semibold">
+                <option value="">Semua Unit</option>
+              </select>
+              <select id="spmbActFilterPosStatus" onchange="renderAktivasiSpmbView()" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-white font-semibold">
+                <option value="">Semua Status Bayar POS</option>
+                <option value="Lunas">Lunas</option>
+                <option value="Cicil">Cicil / Sebagian</option>
+                <option value="Belum Bayar">Belum Bayar</option>
+                <option value="Belum Ada Tagihan">Belum Ada Tagihan</option>
+              </select>
+            </div>
+
+            <div class="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-emerald-900 text-white uppercase text-[10px]">
+                    <th class="py-2.5 px-3 w-10 text-center">
+                      <input id="spmbActSelectAll" type="checkbox" onchange="toggleSpmbActSelectAll(this.checked)" class="rounded">
+                    </th>
+                    <th class="py-2.5 px-3">Calon Siswa &amp; Asal</th>
+                    <th class="py-2.5 px-3">Unit, Kelas Tujuan &amp; TA</th>
+                    <th class="py-2.5 px-3">Monitoring Bayar POS</th>
+                    <th class="py-2.5 px-3 w-44">NIS Manual *</th>
+                    <th class="py-2.5 px-3 w-44">Rombel Tujuan</th>
+                    <th class="py-2.5 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="spmbActTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -717,6 +793,16 @@
                     <option value="Ganjil">Ganjil (Semester 1)</option>
                     <option value="Genap">Genap (Semester 2)</option>
                   </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">URL Web App POS Siswa (/exec)</label>
+                  <input id="cfgPosWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-200 rounded-xl px-3 py-2 font-mono text-[11px]">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">URL Web App SPMB Admin (/exec)</label>
+                  <input id="cfgSpmbWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-200 rounded-xl px-3 py-2 font-mono text-[11px]">
                 </div>
               </div>
               <button onclick="saveIntegrationSettingsUI()" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Simpan &amp; Uji Koneksi</button>
@@ -2478,6 +2564,7 @@
         dashboard: 'dashboard',
         students: 'students_view',
         promotion: 'promotion',
+        'aktivasi-spmb': 'students_manage',
         mutasi: 'mutasi_manage',
         empchildren: 'empchildren',
         social: 'social',
@@ -2490,7 +2577,7 @@
         return;
       }
       activeViewName = view;
-      ['dashboard', 'students', 'promotion', 'mutasi', 'empchildren', 'social', 'units', 'users', 'settings'].forEach(v => {
+      ['dashboard', 'students', 'promotion', 'aktivasi-spmb', 'mutasi', 'empchildren', 'social', 'units', 'users', 'settings'].forEach(v => {
         document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== view);
         const btn = document.getElementById(`nav-${v}`);
         if (btn) {
@@ -2505,6 +2592,7 @@
         dashboard: 'Dashboard SIS Utama',
         students: 'Data Induk Siswa Lengkap',
         promotion: 'Naik Kelas & Kelulusan Siswa',
+        'aktivasi-spmb': 'Aktivasi Siswa Baru (SPMB → Siswa Aktif)',
         mutasi: 'Mutasi Siswa (Keluar & Masuk)',
         empchildren: 'Monitoring Anak Karyawan (HRIS Utama)',
         social: 'Data Yatim, Piatu, Yatim Piatu & Keringanan',
@@ -2518,6 +2606,11 @@
         delete _sisDirtyTabs[view];
       } else if (view === 'promotion') {
         renderPromotionView();
+      } else if (view === 'aktivasi-spmb') {
+        renderAktivasiSpmbView();
+      }
+      if (view === 'aktivasi-spmb' && !spmbPosBillingLoaded && isRemoteServerActive()) {
+        loadSpmbPosBillingStatus(false);
       }
       if (typeof lucide !== 'undefined') lucide.createIcons();
     }
@@ -2552,6 +2645,7 @@
       if (view === 'dashboard') renderDashboard();
       else if (view === 'students') renderStudentsTable();
       else if (view === 'promotion') renderPromotionView();
+      else if (view === 'aktivasi-spmb') renderAktivasiSpmbView();
       else if (view === 'mutasi') renderMutasiView();
       else if (view === 'empchildren') renderEmpChildrenView();
       else if (view === 'social') renderSocialTable();
@@ -2578,10 +2672,11 @@
         }
       }
       _sisDirtyTabs = {
-        dashboard: true, students: true, promotion: true, mutasi: true, empchildren: true,
+        dashboard: true, students: true, promotion: true, 'aktivasi-spmb': true, mutasi: true, empchildren: true,
         social: true, units: true, users: true, settings: true
       };
       updateMutasiBadgeUI();
+      updateAktivasiSpmbBadgeUI();
       const curTab = activeViewName || 'dashboard';
       renderSiswaTab(curTab);
       delete _sisDirtyTabs[curTab];
@@ -3983,6 +4078,8 @@
       if (document.getElementById('cfgSiswaId')) document.getElementById('cfgSiswaId').value = appState.siswaDbInfo?.id || '';
       if (document.getElementById('cfgTahunAjaran')) document.getElementById('cfgTahunAjaran').value = appState.settings?.appConfig?.tahunAjaran || '2026/2027';
       if (document.getElementById('cfgSemesterAktif')) document.getElementById('cfgSemesterAktif').value = appState.settings?.appConfig?.semesterAktif || 'Ganjil';
+      if (document.getElementById('cfgPosWebAppUrl')) document.getElementById('cfgPosWebAppUrl').value = appState.settings?.appConfig?.posWebAppUrl || '';
+      if (document.getElementById('cfgSpmbWebAppUrl')) document.getElementById('cfgSpmbWebAppUrl').value = appState.settings?.appConfig?.spmbWebAppUrl || '';
       const activeGasUrl = getSiswaApiUrl() || appState.webAppUrl || '';
       if (document.getElementById('cfgGasApiUrl')) document.getElementById('cfgGasApiUrl').value = activeGasUrl;
       const apiInfo = document.getElementById('settingsApiInfo');
@@ -5193,7 +5290,9 @@
         hrisSpreadsheetId: document.getElementById('cfgHrisId').value.trim(),
         siswaSpreadsheetId: document.getElementById('cfgSiswaId').value.trim(),
         tahunAjaran: document.getElementById('cfgTahunAjaran').value.trim(),
-        semesterAktif: document.getElementById('cfgSemesterAktif')?.value || 'Ganjil'
+        semesterAktif: document.getElementById('cfgSemesterAktif')?.value || 'Ganjil',
+        posWebAppUrl: document.getElementById('cfgPosWebAppUrl')?.value.trim() || '',
+        spmbWebAppUrl: document.getElementById('cfgSpmbWebAppUrl')?.value.trim() || ''
       };
       if (isRemoteServerActive()) {
         Swal.fire({ title: 'Menyimpan Koneksi...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
@@ -5662,6 +5761,392 @@
         saveDemoSiswaDB(db);
         Swal.fire('Berhasil', 'Password demo diperbarui.', 'success');
       }
+    }
+
+    /* ================= AKTIVASI SISWA BARU (SPMB -> POS -> SIS UTAMA) ================= */
+    let spmbActSelectedIds = new Set();
+    let spmbActDrafts = {}; // sid -> { nis, rombel }
+    let spmbPosBillingMap = {};
+    let spmbPosBillingLoaded = false;
+
+    function getSpmbCandidateStudents() {
+      return getScopedStudents().filter(s => {
+        const st = String(s.Status_Siswa || '').trim().toLowerCase();
+        return st.indexOf('calon') >= 0 || st.indexOf('daftar ulang') >= 0;
+      });
+    }
+
+    function updateAktivasiSpmbBadgeUI() {
+      const badge = document.getElementById('navBadgeAktivasiSpmb');
+      if (!badge) return;
+      const cnt = getSpmbCandidateStudents().length;
+      if (cnt > 0) {
+        badge.textContent = String(cnt);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    async function loadSpmbPosBillingStatus(showToast) {
+      const candidates = getSpmbCandidateStudents();
+      const ids = candidates.map(s => s.ID_Siswa).filter(Boolean);
+      if (!isRemoteServerActive()) {
+        spmbPosBillingLoaded = true;
+        renderAktivasiSpmbView();
+        return;
+      }
+      try {
+        const res = await callSiswaServer('getSpmbCandidatePaymentSummary', [ids]);
+        spmbPosBillingLoaded = true;
+        if (res && res.success && res.byStudentId) {
+          spmbPosBillingMap = res.byStudentId;
+          renderAktivasiSpmbView();
+          if (showToast) Swal.fire({ icon: 'success', title: 'Status Bayar POS Diperbarui', timer: 1000, showConfirmButton: false });
+        } else {
+          renderAktivasiSpmbView();
+          if (showToast) Swal.fire('Info POS', res?.error || 'POS Siswa belum terhubung. Aktivasi tetap bisa dilakukan.', 'info');
+        }
+      } catch (err) {
+        spmbPosBillingLoaded = true;
+        if (showToast) Swal.fire('Info POS', err.message || 'Gagal membaca ringkasan POS.', 'info');
+      }
+    }
+
+    function populateAktivasiSpmbFilters() {
+      const allCand = getSpmbCandidateStudents();
+      const taSel = document.getElementById('spmbActFilterTa');
+      if (taSel) {
+        const prev = taSel.value;
+        const tas = Array.from(new Set(allCand.map(s => String(s.Tahun_Ajaran || '').trim()).filter(Boolean))).sort().reverse();
+        taSel.innerHTML = `<option value="">Semua Tahun Ajaran</option>` + tas.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+        if (prev && tas.includes(prev)) taSel.value = prev;
+      }
+      const unitSel = document.getElementById('spmbActFilterUnit');
+      if (unitSel) {
+        const prevU = unitSel.value;
+        const units = Array.from(new Set([
+          ...(appState.units || []).map(u => String(u.Nama_Unit || '').trim()),
+          ...allCand.map(s => String(s.Unit_Sekolah || '').trim())
+        ].filter(Boolean)));
+        unitSel.innerHTML = `<option value="">Semua Unit</option>` + units.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+        if (prevU && units.includes(prevU)) unitSel.value = prevU;
+      }
+    }
+
+    function getSpmbDraftForStudent(s) {
+      if (!spmbActDrafts[s.ID_Siswa]) {
+        const rawNis = String(s.NIS || '').trim();
+        const initialNis = /^SPMB-/i.test(rawNis) ? '' : rawNis;
+        spmbActDrafts[s.ID_Siswa] = {
+          nis: initialNis,
+          rombel: String(s.Rombel || '').trim()
+        };
+      }
+      return spmbActDrafts[s.ID_Siswa];
+    }
+
+    function onSpmbDraftInputChange(sid, field, val) {
+      if (!spmbActDrafts[sid]) spmbActDrafts[sid] = { nis: '', rombel: '' };
+      spmbActDrafts[sid][field] = String(val || '').trim();
+    }
+
+    function getFilteredSpmbCandidates() {
+      const q = (document.getElementById('spmbActSearch')?.value || '').trim().toLowerCase();
+      const taF = document.getElementById('spmbActFilterTa')?.value || '';
+      const unitF = document.getElementById('spmbActFilterUnit')?.value || '';
+      const posF = document.getElementById('spmbActFilterPosStatus')?.value || '';
+      return getSpmbCandidateStudents().filter(s => {
+        if (taF && String(s.Tahun_Ajaran || '').trim() !== taF) return false;
+        if (unitF && String(s.Unit_Sekolah || '').trim() !== unitF) return false;
+        if (q) {
+          const hay = `${s.Nama_Lengkap || ''} ${s.Asal_Sekolah || ''} ${s.NIS || ''} ${s.Gelombang_Pendaftaran || ''}`.toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        if (posF) {
+          const info = spmbPosBillingMap[s.ID_Siswa] || { statusLabel: 'Belum Ada Tagihan' };
+          if (info.statusLabel !== posF) return false;
+        }
+        return true;
+      });
+    }
+
+    function toggleSpmbActSelectAll(checked) {
+      const rows = getFilteredSpmbCandidates();
+      rows.forEach(s => {
+        if (checked) spmbActSelectedIds.add(s.ID_Siswa);
+        else spmbActSelectedIds.delete(s.ID_Siswa);
+      });
+      renderAktivasiSpmbView();
+    }
+
+    function toggleSpmbActRowSelect(sid, checked) {
+      if (checked) spmbActSelectedIds.add(sid);
+      else spmbActSelectedIds.delete(sid);
+    }
+
+    function formatRpSis_(v) {
+      return 'Rp ' + (Number(v) || 0).toLocaleString('id-ID');
+    }
+
+    function renderAktivasiSpmbView() {
+      populateAktivasiSpmbFilters();
+      const allCand = getSpmbCandidateStudents();
+      const filtered = getFilteredSpmbCandidates();
+
+      let lunasOrCicil = 0, belumBayar = 0, readyNis = 0;
+      allCand.forEach(s => {
+        const d = getSpmbDraftForStudent(s);
+        if (d.nis) readyNis++;
+        const stPos = spmbPosBillingMap[s.ID_Siswa]?.statusLabel || '';
+        if (stPos === 'Lunas' || stPos === 'Cicil') lunasOrCicil++;
+        else if (stPos === 'Belum Bayar') belumBayar++;
+      });
+
+      const kpi = document.getElementById('spmbActKpiGrid');
+      if (kpi) {
+        kpi.innerHTML = `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+            <div class="text-[10px] font-bold text-slate-400 uppercase">Calon Lulus Observasi</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${allCand.length}</div>
+            <div class="text-[10px] text-slate-500">Menunggu aktivasi &amp; NIS</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-emerald-200 shadow-sm">
+            <div class="text-[10px] font-bold text-emerald-700 uppercase">POS Lunas / Cicil</div>
+            <div class="text-2xl font-extrabold text-emerald-800 mt-0.5">${lunasOrCicil}</div>
+            <div class="text-[10px] text-emerald-600">${spmbPosBillingLoaded ? 'Monitoring POS aktif' : 'Klik Sync Bayar POS'}</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-amber-200 shadow-sm">
+            <div class="text-[10px] font-bold text-amber-700 uppercase">POS Belum Bayar</div>
+            <div class="text-2xl font-extrabold text-amber-800 mt-0.5">${belumBayar}</div>
+            <div class="text-[10px] text-amber-600">Tetap dapat diaktifkan</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-sky-200 shadow-sm">
+            <div class="text-[10px] font-bold text-sky-700 uppercase">NIS Manual Terisi</div>
+            <div class="text-2xl font-extrabold text-sky-900 mt-0.5">${readyNis}</div>
+            <div class="text-[10px] text-sky-600">Siap diaktifkan</div>
+          </div>
+        `;
+      }
+
+      const tbody = document.getElementById('spmbActTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = filtered.length ? filtered.map(s => {
+        const draft = getSpmbDraftForStudent(s);
+        const posInfo = spmbPosBillingMap[s.ID_Siswa];
+        let posBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold text-[10px]">Menunggu Sync POS</span>`;
+        if (spmbPosBillingLoaded) {
+          if (!posInfo || posInfo.invoiceCount === 0) {
+            posBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold text-[10px]">Belum Ada Tagihan</span>`;
+          } else if (posInfo.statusLabel === 'Lunas') {
+            posBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">Lunas (${formatRpSis_(posInfo.totalDibayar)})</span>`;
+          } else if (posInfo.statusLabel === 'Cicil') {
+            posBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px]">Cicil ${formatRpSis_(posInfo.totalDibayar)} / ${formatRpSis_(posInfo.totalNetto)}</span>`;
+          } else {
+            posBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">Belum Bayar (${formatRpSis_(posInfo.totalNetto)})</span>`;
+          }
+        }
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-center">
+              <input type="checkbox" ${spmbActSelectedIds.has(s.ID_Siswa) ? 'checked' : ''} onchange="toggleSpmbActRowSelect('${escHtml(s.ID_Siswa)}', this.checked)" class="rounded">
+            </td>
+            <td class="py-2 px-3">
+              <div class="font-extrabold text-slate-900">${escHtml(s.Nama_Lengkap)} <span class="text-[10px] font-semibold text-slate-400">(${escHtml(s.JK || 'L')})</span></div>
+              <div class="text-[10px] text-slate-500">Asal: ${escHtml(s.Asal_Sekolah || '-')} &bull; ${escHtml(s.Gelombang_Pendaftaran || 'Gelombang 1')}</div>
+            </td>
+            <td class="py-2 px-3">
+              <div class="font-bold text-emerald-900">${escHtml(s.Unit_Sekolah)} &bull; ${escHtml(s.Tingkat_Kelas)}</div>
+              <div class="text-[10px] text-slate-500">TA Target: <strong>${escHtml(s.Tahun_Ajaran || '2027/2028')}</strong></div>
+            </td>
+            <td class="py-2 px-3">
+              ${posBadge}
+              <div class="text-[10px] text-slate-400 mt-0.5">Temp: <span class="font-mono">${escHtml(s.NIS || '-')}</span></div>
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" value="${escHtml(draft.nis)}" oninput="onSpmbDraftInputChange('${escHtml(s.ID_Siswa)}', 'nis', this.value)" placeholder="Isi NIS manual..." class="w-full border border-emerald-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600">
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" value="${escHtml(draft.rombel)}" oninput="onSpmbDraftInputChange('${escHtml(s.ID_Siswa)}', 'rombel', this.value)" placeholder="Mis. Kelas 1 Umar" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600">
+            </td>
+            <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+              <button type="button" onclick="activateSingleSpmbStudent('${escHtml(s.ID_Siswa)}')" class="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[10px]">Aktifkan</button>
+              <button type="button" onclick="cancelSingleSpmbStudent('${escHtml(s.ID_Siswa)}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px] border border-rose-200">Batal</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada calon siswa berstatus Calon / Daftar Ulang SPMB.</td></tr>`;
+    }
+
+    async function activateSingleSpmbStudent(sid) {
+      const stu = getSpmbCandidateStudents().find(s => s.ID_Siswa === sid);
+      if (!stu) return;
+      const draft = getSpmbDraftForStudent(stu);
+      if (!draft.nis) {
+        Swal.fire('NIS Wajib Diisi', `Masukkan NIS manual terlebih dahulu untuk ${stu.Nama_Lengkap}.`, 'warning');
+        return;
+      }
+      await executeActivateSpmbItems([{
+        ID_Siswa: stu.ID_Siswa,
+        NIS: draft.nis,
+        Rombel: draft.rombel,
+        Tingkat_Kelas: stu.Tingkat_Kelas,
+        Tahun_Ajaran: stu.Tahun_Ajaran
+      }]);
+    }
+
+    async function submitActivateSelectedSpmbBatch() {
+      const candMap = {};
+      getSpmbCandidateStudents().forEach(s => { candMap[s.ID_Siswa] = s; });
+      const ids = Array.from(spmbActSelectedIds).filter(id => !!candMap[id]);
+      if (!ids.length) {
+        Swal.fire('Pilih Siswa', 'Centang minimal satu calon siswa terlebih dahulu.', 'warning');
+        return;
+      }
+      const items = [];
+      const missingNis = [];
+      ids.forEach(id => {
+        const s = candMap[id];
+        const d = getSpmbDraftForStudent(s);
+        if (!d.nis) missingNis.push(s.Nama_Lengkap);
+        else items.push({ ID_Siswa: s.ID_Siswa, NIS: d.nis, Rombel: d.rombel, Tingkat_Kelas: s.Tingkat_Kelas, Tahun_Ajaran: s.Tahun_Ajaran });
+      });
+      if (missingNis.length) {
+        Swal.fire('NIS Belum Lengkap', `Isi NIS manual untuk siswa berikut sebelum mengaktifkan:\n${missingNis.slice(0, 5).join(', ')}${missingNis.length > 5 ? ' ...' : ''}`, 'warning');
+        return;
+      }
+      await executeActivateSpmbItems(items);
+    }
+
+    async function executeActivateSpmbItems(items) {
+      const c = await Swal.fire({
+        icon: 'question',
+        title: `Aktifkan ${items.length} Siswa Baru?`,
+        text: 'Status akan berubah menjadi Aktif dan NIS serta Rombel akan disinkronkan ke POS Siswa.',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Aktifkan'
+      });
+      if (!c.isConfirmed) return;
+      if (isRemoteServerActive()) {
+        Swal.fire({ title: 'Mengaktifkan Siswa...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        try {
+          const res = await callSiswaServer('activateSpmbStudentsBatch', [{ items }]);
+          if (!res || !res.success) throw new Error(res?.error || 'Gagal mengaktifkan siswa.');
+          items.forEach(it => spmbActSelectedIds.delete(it.ID_Siswa));
+          await refreshAllFromServer(false);
+          Swal.fire('Berhasil', res.message, 'success');
+        } catch (err) {
+          Swal.fire('Gagal', err.message || String(err), 'error');
+        }
+      } else {
+        const db = getDemoSiswaDB();
+        items.forEach(it => {
+          const s = (db.students || []).find(x => x.ID_Siswa === it.ID_Siswa);
+          if (s) {
+            s.NIS = it.NIS;
+            s.Rombel = it.Rombel;
+            s.Status_Siswa = 'Aktif';
+          }
+          spmbActSelectedIds.delete(it.ID_Siswa);
+        });
+        saveDemoSiswaDB(db);
+        refreshAllFromServer(false);
+        Swal.fire('Berhasil (Demo)', `${items.length} siswa diaktifkan.`, 'success');
+      }
+    }
+
+    async function cancelSingleSpmbStudent(sid) {
+      const stu = getSpmbCandidateStudents().find(s => s.ID_Siswa === sid);
+      if (!stu) return;
+      const ask = await Swal.fire({
+        icon: 'warning',
+        title: `Batalkan Daftar Ulang ${stu.Nama_Lengkap}?`,
+        input: 'text',
+        inputLabel: 'Alasan Pembatalan / Pengunduran Diri',
+        inputPlaceholder: 'Mis. Mengundurkan diri sebelum masuk',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Ya, Batalkan SPMB'
+      });
+      if (!ask.isConfirmed) return;
+      const alasan = String(ask.value || 'Mengundurkan diri / batal daftar ulang SPMB').trim();
+      if (isRemoteServerActive()) {
+        Swal.fire({ title: 'Membatalkan & Sinkron SPMB/POS...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        try {
+          const res = await callSiswaServer('cancelSpmbCandidateStudent', [{ ID_Siswa: sid, alasan }]);
+          if (!res || !res.success) throw new Error(res?.error || 'Gagal membatalkan.');
+          spmbActSelectedIds.delete(sid);
+          await refreshAllFromServer(false);
+          Swal.fire('Dibatalkan', `${res.message} (Tagihan POS belum bayar dihapus: ${res.posVoided || 0}).`, 'success');
+        } catch (err) {
+          Swal.fire('Gagal', err.message || String(err), 'error');
+        }
+      } else {
+        const db = getDemoSiswaDB();
+        const s = (db.students || []).find(x => x.ID_Siswa === sid);
+        if (s) s.Status_Siswa = 'Batal SPMB';
+        saveDemoSiswaDB(db);
+        spmbActSelectedIds.delete(sid);
+        refreshAllFromServer(false);
+        Swal.fire('Dibatalkan (Demo)', 'Status diubah menjadi Batal SPMB.', 'info');
+      }
+    }
+
+    function downloadSpmbActivationTemplateExcel() {
+      if (typeof XLSX === 'undefined') return;
+      const rows = getFilteredSpmbCandidates().map(s => {
+        const d = getSpmbDraftForStudent(s);
+        return {
+          ID_Siswa: s.ID_Siswa,
+          Nama_Lengkap: s.Nama_Lengkap,
+          Unit_Sekolah: s.Unit_Sekolah,
+          Tingkat_Kelas: s.Tingkat_Kelas,
+          Tahun_Ajaran: s.Tahun_Ajaran,
+          NIS: d.nis,
+          Rombel: d.rombel
+        };
+      });
+      if (!rows.length) {
+        Swal.fire('Kosong', 'Tidak ada calon siswa untuk diekspor ke template.', 'info');
+        return;
+      }
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Aktivasi_NIS_SPMB');
+      XLSX.writeFile(wb, `Template_Aktivasi_NIS_SPMB_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    }
+
+    function handleImportSpmbActivationExcel(e) {
+      const file = e?.target?.files?.[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const wb = XLSX.read(ev.target.result, { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(ws);
+          let matched = 0;
+          const byId = {};
+          getSpmbCandidateStudents().forEach(s => { byId[s.ID_Siswa] = s; });
+          rows.forEach(r => {
+            const sid = String(r.ID_Siswa || '').trim();
+            if (!sid || !byId[sid]) return;
+            const nisVal = String(r.NIS !== undefined ? r.NIS : '').trim();
+            const rombelVal = String(r.Rombel !== undefined ? r.Rombel : '').trim();
+            if (!spmbActDrafts[sid]) spmbActDrafts[sid] = { nis: '', rombel: '' };
+            if (nisVal) spmbActDrafts[sid].nis = nisVal;
+            if (rombelVal) spmbActDrafts[sid].rombel = rombelVal;
+            if (nisVal) spmbActSelectedIds.add(sid);
+            matched++;
+          });
+          renderAktivasiSpmbView();
+          Swal.fire('Import NIS Berhasil', `${matched} baris NIS & Rombel berhasil diisikan ke tabel. Silakan periksa lalu klik Aktifkan Terpilih.`, 'success');
+        } catch (err) {
+          Swal.fire('Error', err.message || String(err), 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      if (e && e.target) e.target.value = '';
     }
 
     window.addEventListener('DOMContentLoaded', () => {
