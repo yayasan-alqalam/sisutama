@@ -112,6 +112,10 @@
           <span class="flex-1 text-left truncate">Mutasi Siswa</span>
           <span id="navBadgeMutasi" class="hidden px-1.5 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold text-[10px]">0</span>
         </button>
+        <button id="nav-announcements" onclick="switchView('announcements')" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-emerald-100/80 hover:bg-emerald-800/50 shrink-0">
+          <i data-lucide="megaphone" class="w-4 h-4 shrink-0"></i>
+          <span class="flex-1 text-left truncate">Pengumuman Ortu</span>
+        </button>
         <button id="nav-empchildren" onclick="switchView('empchildren')" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-emerald-100/80 hover:bg-emerald-800/50 shrink-0">
           <i data-lucide="briefcase" class="w-4 h-4 shrink-0"></i> <span>Anak Karyawan (HRIS)</span>
         </button>
@@ -626,6 +630,81 @@
               </div>
               <div class="md:col-span-2 flex justify-end gap-2">
                 <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">Simpan Template Surat Mutasi</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 2C: PENGUMUMAN ORANG TUA (PORTAL WALI MURID) -->
+        <section id="view-announcements" class="hidden space-y-4 text-xs">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-extrabold text-sm text-slate-900">Pengumuman Sekolah, Unit &amp; Kelas (Portal Wali Murid)</h3>
+              <p class="text-[11px] text-slate-500">Pengumuman yang dipublikasi di sini otomatis tampil di HP orang tua sesuai Unit &amp; Kelas/Rombel anaknya.</p>
+            </div>
+            <button type="button" onclick="openAnnModal()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold shadow-sm">+ Buat Pengumuman</button>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-emerald-950 text-white text-[10px] uppercase">
+                  <tr>
+                    <th class="py-2.5 px-3">Judul &amp; Isi Ringkas</th>
+                    <th class="py-2.5 px-3">Kategori</th>
+                    <th class="py-2.5 px-3">Target Unit &amp; Kelas</th>
+                    <th class="py-2.5 px-3 text-center">Status</th>
+                    <th class="py-2.5 px-3 text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="annTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="annModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3">
+            <form onsubmit="submitAnnouncementForm(event)" class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden text-xs">
+              <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-extrabold text-sm">Form Pengumuman Orang Tua</h3>
+                <button type="button" onclick="closeAnnModal()" class="text-emerald-200 hover:text-white text-base">&times;</button>
+              </div>
+              <div class="p-5 space-y-3">
+                <input type="hidden" id="annId">
+                <div><label class="block font-bold mb-1">Judul Pengumuman *</label><input id="annJudul" type="text" required placeholder="Misal: Jadwal PTS Ganjil / Pengambilan Rapor" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-bold"></div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block font-bold mb-1">Kategori</label>
+                    <select id="annKategori" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 bg-white font-bold">
+                      <option value="Umum">Umum Sekolah</option>
+                      <option value="Akademik">Akademik &amp; Ujian</option>
+                      <option value="Keuangan">Keuangan &amp; SPP</option>
+                      <option value="Kegiatan">Kegiatan Siswa</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Status</label>
+                    <select id="annStatus" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 bg-white font-bold">
+                      <option value="Aktif">Aktif (Tayang)</option>
+                      <option value="Nonaktif">Arsip / Nonaktif</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block font-bold mb-1">Target Unit</label>
+                    <select id="annUnit" class="w-full border border-slate-300 rounded-xl px-2 py-2 bg-white font-bold">
+                      <option value="Semua Unit">Semua Unit</option>
+                      <option value="SDIT Al Qalam">SDIT Al Qalam</option>
+                      <option value="SMPIT Al Qalam">SMPIT Al Qalam</option>
+                    </select>
+                  </div>
+                  <div><label class="block font-bold mb-1">Target Kelas</label><input id="annKelas" type="text" value="Semua Kelas" placeholder="Semua Kelas / Kelas 7" class="w-full border border-slate-300 rounded-xl px-2.5 py-2"></div>
+                  <div><label class="block font-bold mb-1">Target Rombel</label><input id="annRombel" type="text" value="Semua Rombel" placeholder="Semua Rombel / 7A" class="w-full border border-slate-300 rounded-xl px-2.5 py-2"></div>
+                </div>
+                <div><label class="block font-bold mb-1">Isi Pengumuman *</label><textarea id="annIsi" rows="4" required placeholder="Tulis pesan lengkap untuk wali murid..." class="w-full border border-slate-300 rounded-xl p-2.5"></textarea></div>
+                <div><label class="block font-bold mb-1">Link Surat Edaran / Lampiran (Opsional)</label><input id="annLampiran" type="url" placeholder="https://drive.google.com/..." class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono text-[11px]"></div>
+              </div>
+              <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
+                <button type="button" onclick="closeAnnModal()" class="px-4 py-2 rounded-xl border font-bold">Batal</button>
+                <button id="btnSaveAnn" type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">Publikasikan</button>
               </div>
             </form>
           </div>
@@ -2578,6 +2657,7 @@
         promotion: 'promotion',
         'aktivasi-spmb': 'students_manage',
         mutasi: 'mutasi_manage',
+        announcements: 'students_manage',
         empchildren: 'empchildren',
         social: 'social',
         units: 'units',
@@ -2589,7 +2669,7 @@
         return;
       }
       activeViewName = view;
-      ['dashboard', 'students', 'promotion', 'aktivasi-spmb', 'mutasi', 'empchildren', 'social', 'units', 'users', 'settings'].forEach(v => {
+      ['dashboard', 'students', 'promotion', 'aktivasi-spmb', 'mutasi', 'announcements', 'empchildren', 'social', 'units', 'users', 'settings'].forEach(v => {
         document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== view);
         const btn = document.getElementById(`nav-${v}`);
         if (btn) {
@@ -2606,6 +2686,7 @@
         promotion: 'Naik Kelas & Kelulusan Siswa',
         'aktivasi-spmb': 'Aktivasi Siswa Baru (SPMB → Siswa Aktif)',
         mutasi: 'Mutasi Siswa (Keluar & Masuk)',
+        announcements: 'Pengumuman Sekolah & Kelas (Portal Wali Murid)',
         empchildren: 'Monitoring Anak Karyawan (HRIS Utama)',
         social: 'Data Yatim, Piatu, Yatim Piatu & Keringanan',
         units: 'Master Unit Pendidikan',
@@ -2659,6 +2740,7 @@
       else if (view === 'promotion') renderPromotionView();
       else if (view === 'aktivasi-spmb') renderAktivasiSpmbView();
       else if (view === 'mutasi') renderMutasiView();
+      else if (view === 'announcements') renderAnnouncementsView();
       else if (view === 'empchildren') renderEmpChildrenView();
       else if (view === 'social') renderSocialTable();
       else if (view === 'units') renderUnitsView();
@@ -2684,7 +2766,7 @@
         }
       }
       _sisDirtyTabs = {
-        dashboard: true, students: true, promotion: true, 'aktivasi-spmb': true, mutasi: true, empchildren: true,
+        dashboard: true, students: true, promotion: true, 'aktivasi-spmb': true, mutasi: true, announcements: true, empchildren: true,
         social: true, units: true, users: true, settings: true
       };
       updateMutasiBadgeUI();
@@ -2693,6 +2775,82 @@
       renderSiswaTab(curTab);
       delete _sisDirtyTabs[curTab];
       if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function renderAnnouncementsView() {
+      const unitSel = document.getElementById('annUnit');
+      if (unitSel) {
+        const units = (appState.units || []).map(u => u.Nama_Unit || u.Unit_Sekolah || u).filter(Boolean);
+        unitSel.innerHTML = `<option value="Semua Unit">Semua Unit</option>` + units.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+      }
+      const tb = document.getElementById('annTableBody');
+      if (!tb) return;
+      const list = Array.isArray(appState.announcements) ? appState.announcements : [];
+      tb.innerHTML = list.length ? list.map(a => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3"><div class="font-extrabold text-slate-900">${escHtml(a.Judul)}</div><div class="text-[11px] text-slate-600 line-clamp-2">${escHtml(a.Isi_Pengumuman)}</div><div class="text-[10px] text-slate-400 mt-0.5">Oleh ${escHtml(a.Dipublikasi_Oleh || '-')} &bull; ${escHtml(a.Updated_At || a.Created_At || '')}</div></td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-[10px]">${escHtml(a.Kategori || 'Umum')}</span></td>
+          <td class="py-2.5 px-3"><div class="font-bold">${escHtml(a.Unit_Sekolah)}</div><div class="text-[10px] text-slate-500">${escHtml(a.Target_Kelas)} &bull; ${escHtml(a.Target_Rombel)}</div></td>
+          <td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${a.Status_Aktif === 'Aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">${escHtml(a.Status_Aktif)}</span></td>
+          <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+            <button type="button" onclick="openAnnModal('${escHtml(a.ID_Pengumuman)}')" class="px-2 py-1 rounded bg-slate-100 font-bold text-[10px]">Edit</button>
+            <button type="button" onclick="deleteAnnouncementAction('${escHtml(a.ID_Pengumuman)}')" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">Hapus</button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada pengumuman untuk orang tua.</td></tr>`;
+    }
+
+    function openAnnModal(id) {
+      const a = (appState.announcements || []).find(x => x.ID_Pengumuman === id);
+      document.getElementById('annId').value = a ? a.ID_Pengumuman : '';
+      document.getElementById('annJudul').value = a ? (a.Judul || '') : '';
+      document.getElementById('annKategori').value = a ? (a.Kategori || 'Umum') : 'Umum';
+      document.getElementById('annStatus').value = a ? (a.Status_Aktif || 'Aktif') : 'Aktif';
+      if (document.getElementById('annUnit')) document.getElementById('annUnit').value = a ? (a.Unit_Sekolah || 'Semua Unit') : 'Semua Unit';
+      document.getElementById('annKelas').value = a ? (a.Target_Kelas || 'Semua Kelas') : 'Semua Kelas';
+      document.getElementById('annRombel').value = a ? (a.Target_Rombel || 'Semua Rombel') : 'Semua Rombel';
+      document.getElementById('annIsi').value = a ? (a.Isi_Pengumuman || '') : '';
+      document.getElementById('annLampiran').value = a ? (a.Lampiran_Url || '') : '';
+      document.getElementById('annModal').classList.remove('hidden');
+    }
+
+    function closeAnnModal() {
+      document.getElementById('annModal')?.classList.add('hidden');
+    }
+
+    async function submitAnnouncementForm(e) {
+      e.preventDefault();
+      const payload = {
+        ID_Pengumuman: document.getElementById('annId').value.trim(),
+        Judul: document.getElementById('annJudul').value.trim(),
+        Kategori: document.getElementById('annKategori').value,
+        Status_Aktif: document.getElementById('annStatus').value,
+        Unit_Sekolah: document.getElementById('annUnit').value,
+        Target_Kelas: document.getElementById('annKelas').value.trim() || 'Semua Kelas',
+        Target_Rombel: document.getElementById('annRombel').value.trim() || 'Semua Rombel',
+        Isi_Pengumuman: document.getElementById('annIsi').value.trim(),
+        Lampiran_Url: document.getElementById('annLampiran').value.trim(),
+        Dipublikasi_Oleh: currentSiswaUser?.Nama_Lengkap || 'Admin Sekolah'
+      };
+      if (isRemoteServerActive()) {
+        const res = await callSiswaServer('saveSisAnnouncement', [payload]);
+        if (!res || !res.success) { Swal.fire('Gagal', res?.error || 'Gagal menyimpan pengumuman.', 'error'); return; }
+        if (!Array.isArray(appState.announcements)) appState.announcements = [];
+        appState.announcements = [res.record].concat(appState.announcements.filter(x => x.ID_Pengumuman !== res.record.ID_Pengumuman));
+      } else {
+        if (!Array.isArray(appState.announcements)) appState.announcements = [];
+        const rec = { ...payload, ID_Pengumuman: payload.ID_Pengumuman || ('ANN-' + Date.now()), Updated_At: 'Baru saja' };
+        appState.announcements = [rec].concat(appState.announcements.filter(x => x.ID_Pengumuman !== rec.ID_Pengumuman));
+      }
+      closeAnnModal();
+      renderAnnouncementsView();
+    }
+
+    async function deleteAnnouncementAction(id) {
+      if (!confirm('Hapus pengumuman ini?')) return;
+      if (isRemoteServerActive()) await callSiswaServer('deleteSisAnnouncement', [id]);
+      appState.announcements = (appState.announcements || []).filter(x => x.ID_Pengumuman !== id);
+      renderAnnouncementsView();
     }
 
     function isYatimStatus(v) {
