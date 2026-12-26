@@ -2468,6 +2468,74 @@
         const db = getDemoSiswaDB();
         const hit = (db.users || []).find(x => x.Username.toLowerCase() === uname.toLowerCase() && x.PasswordPlain === pw);
         if (!hit) {
+          Swal.fire('Login Gagal', 'Username/password demo salah (coba admin.siswa / alqalam2026).', 'error');
+          return;
+        }
+        if (String(hit.Status_Aktif || 'Aktif').toLowerCase() !== 'aktif') {
+          Swal.fire('Akun Nonaktif', 'Akun ini sedang dinonaktifkan oleh Admin.', 'warning');
+          return;
+        }
+        hit.Last_Login = new Date().toISOString().slice(0, 16).replace('T', ' ');
+        saveDemoSiswaDB(db);
+        currentSiswaUser = { ...hit, permissions: resolveUserPermissions(hit) };
+        try { localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(currentSiswaUser)); } catch (err) {}
+        enterSiswaShell();
+      }
+    }
+
+    function setSidebarCollapsed(collapsed) {
+      const aside = document.getElementById('appSidebar');
+      const icon = document.getElementById('iconToggleSidebar');
+      if (aside) aside.classList.toggle('hidden', !!collapsed);
+      if (icon) icon.setAttribute('data-lucide', collapsed ? 'panel-left-open' : 'panel-left-close');
+      try { localStorage.setItem('AL_QALAM_SIDEBAR_HIDDEN_SIS', collapsed ? '1' : '0'); } catch (e) {}
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function toggleSidebar() {
+      const aside = document.getElementById('appSidebar');
+      setSidebarCollapsed(!(aside && aside.classList.contains('hidden')));
+    }
+
+    function initSidebarState() {
+      try { setSidebarCollapsed(localStorage.getItem('AL_QALAM_SIDEBAR_HIDDEN_SIS') === '1'); } catch (e) {}
+    }
+
+    function applyUserPermissionsUI() {
+      const navMap = {
+        dashboard: 'dashboard',
+        students: 'students_view',
+        promotion: 'promotion',
+        'aktivasi-spmb': 'students_manage',
+        mutasi: 'mutasi_manage',
+        announcements: 'students_manage',
+        empchildren: 'empchildren',
+        social: 'social',
+        units: 'units',
+        users: 'users',
+        settings: 'settings'
+      };
+      Object.keys(navMap).forEach(v => {
+        const btn = document.getElementById(`nav-${v}`);
+        if (btn) btn.classList.toggle('hidden', !hasPerm(navMap[v]));
+      });
+      const canManageStudents = hasPerm('students_manage');
+      document.getElementById('btnTopAddStudent')?.classList.toggle('hidden', !canManageStudents);
+      document.getElementById('btnImportExcelLabel')?.classList.toggle('hidden', !canManageStudents);
+      document.getElementById('btnImportDefaultSditSmpit')?.classList.toggle('hidden', !canManageStudents);
+      document.getElementById('btnSyncTenureHris')?.classList.toggle('hidden', !canManageStudents);
+    }
+
+    function getSidebarInitialsSIS(name) {
+      const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return 'ADM';
+      if (parts.length === 1) return parts[0].slice(0, 3).toUpperCase();
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+
+    function clearLoginFormInputs() {
+      const elU = document.getElementById('loginUname');
+      const elP = document.getElementById('loginPass');
       const eye = document.getElementById('loginEyeIcon');
       if (elU) elU.value = '';
       if (elP) {
