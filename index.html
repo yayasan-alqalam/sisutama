@@ -6210,6 +6210,8 @@
       }
     }
 
+    const DEFAULT_POS_WEB_APP_URL_SIS_UI = 'https://script.google.com/macros/s/AKfycbxwQZ9E3kEP_oWeGhyTEuwS9kk74FE9rT6KQ_uJxJ3-cKzVrsATn3OPNwEFOMXu6wDI/exec';
+
     async function loadSpmbPosBillingStatus(showToast) {
       const candidates = getSpmbCandidateStudents();
       const ids = candidates.map(s => s.ID_Siswa).filter(Boolean);
@@ -6219,7 +6221,25 @@
         return;
       }
       try {
-        const res = await callSiswaServer('getSpmbCandidatePaymentSummary', [ids]);
+        let res = null;
+        try {
+          res = await callSiswaServer('getSpmbCandidatePaymentSummary', [ids]);
+        } catch (eBackend) {
+          res = { success: false, error: eBackend?.message || String(eBackend) };
+        }
+        if ((!res || !res.success) && DEFAULT_POS_WEB_APP_URL_SIS_UI) {
+          try {
+            const resp = await fetch(DEFAULT_POS_WEB_APP_URL_SIS_UI, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ fn: 'getSpmbCandidateBillingSummary', args: [ids] })
+            });
+            if (resp.ok) {
+              const directPos = await resp.json();
+              if (directPos && directPos.success) res = directPos;
+            }
+          } catch (eDirect) {}
+        }
         spmbPosBillingLoaded = true;
         if (res && res.success && res.byStudentId) {
           spmbPosBillingMap = res.byStudentId;
